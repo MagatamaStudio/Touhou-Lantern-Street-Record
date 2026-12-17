@@ -30,11 +30,10 @@
   - `deploy_dev.ps1`：部署到本地引擎副本（校验编码）
   - `validate_dnh.py`：脚本静态校验（~230 文件）
 - `game/art_sourse/`：文生图源图（1024×1024 母版、抠图结果）
-- `game/bgm_project/`：MuseScore MusicXML 乐谱（18 首）与导出母带（`.wav` 大文件本地归档，见 `.gitignore`）
+- `game/bgm_project/`：MuseScore MusicXML 导出母带（`.wav` 大文件本地归档，见 `.gitignore`）
 - `game/README.md`：实现细节、目录说明与开发记录
 - `taisho-lantern-street-design-v3.md`：主设计稿（世界观、角色、弹幕、Boss、UI 等）
 - `taisho-lantern-street-music-design-v1.md`：音乐设计稿
-- `游戏名.txt`：游戏名
 
 ## 运行方式
 引擎 **东方弾幕风 ph3（Danmakufu ph3）** 不随本仓库分发（见 `.gitignore` 的 `_danmakufu/`）：
@@ -56,6 +55,3 @@
 - `python game/tools/validate_dnh.py`：静态校验全部 `.dnh`/脚本（OK: no errors）
 - 关卡 wrapper 等生成文件请用 `game/tools/gen_*_wrappers.py` 重新生成，勿手改
 
-## 备注
-- 本地 `dist/东方灯街录/` 为独立运行版（引擎精简副本 + 本作），含引擎二进制，未随仓库分发
-- 本地 `_danmakufu/` 等为开发/第三方/个人旧物，已加入 `.gitignore`
