@@ -1,0 +1,23 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Reimu"]
+#Title["博丽灵梦"]
+#Text["Extra 用博丽灵梦：初始残机 3 / Bomb 2 / 火力 400"]
+#ReplayName["Reimu"]
+#Image["./reimu_select.png"]
+
+// Extra 关用自机（设计稿 3.2：Extra 初始残机 3、Bomb 2、火力 400）。
+let gCharId = 0;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "reimu_shotdata.txt";
+let gSpriteFile = "reimu_test.png";
+let gHitboxFile = "reimu_hitbox.png";
+let gFastSpeed = 4.2;
+let gSlowSpeed = 1.9;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+let gInitLife = 3;
+let gInitBomb = 2;
+let gInitPower = 400;
+
+#include "../TSLSR_PlayerCommon.txt"

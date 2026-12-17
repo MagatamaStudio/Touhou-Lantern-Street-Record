@@ -1,0 +1,452 @@
+// 第一面「城郊煤气灯街」的公共实现。
+// 由 stages/Stage1_<Difficulty>.dnh 设置 gDifficulty 后 #include 本文件。
+// 本文件是 M1 垂直切片的初版：道中 A → 中 Boss 阿灯 → 道中 B → Boss 阿灯（四阶段）。
+//
+// 说明：
+//  - 敌机弹幕/掉落为占位初稿，数量/间隔/弹速按设计稿 1.4 缩放；数值尚待实机校准。
+//  - 残机碎片/符卡碎片、正式背景与音乐尚未接入。
+
+let gStageDir = GetCurrentScriptDirectory();
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gShotRed3 = 1;
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+
+let gDNCount = 1.0;
+let gDNInterval = 1.0;
+let gDNSpeed = 1.0;
+let gDNHP = 1.0;
+
+@Initialize
+{
+    LoadEnemyShotData(gStageDir ~ "../shots/stage1_shotdata.txt");
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function InitStageDifficulty()
+{
+    if(gDifficulty == 0)
+    {
+        gDNCount = 0.75; gDNInterval = 1.2; gDNSpeed = 0.85; gDNHP = 0.8;
+    }
+    else if(gDifficulty == 1)
+    {
+        gDNCount = 1.0; gDNInterval = 1.0; gDNSpeed = 1.0; gDNHP = 1.0;
+    }
+    else if(gDifficulty == 2)
+    {
+        gDNCount = 1.25; gDNInterval = 0.85; gDNSpeed = 1.15; gDNHP = 1.15;
+    }
+    else
+    {
+        gDNCount = 1.5; gDNInterval = 0.75; gDNSpeed = 1.25; gDNHP = 1.3;
+    }
+}
+
+function DiffSuffix()
+{
+    if(gDifficulty == 0) { return "Easy"; }
+    if(gDifficulty == 1) { return "Normal"; }
+    if(gDifficulty == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+function CreateStageText(let x, let y, let text, let fontSize)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 238, 196);
+    ObjText_SetFontColorBottom(obj, 214, 164, 74);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+// 关卡标题卡 / 线索字幕：显示 frames 帧后自动消失（不阻塞其他任务）
+task TStageCard(let text, let frames)
+{
+    let obj = CreateStageText(196, 212, text, 28);
+    loop(frames) { yield; }
+    Obj_Delete(obj);
+}
+
+// 对话框单行：显示 speaker 与 text；Z 继续、X 跳过（返回 true）。
+function ShowDialogueLine(let speaker, let text)
+{
+    let objName = CreateStageText(54, 344, speaker, 16);
+    let objLine = CreateStageText(26, 374, text, 15);
+    let objHint = CreateStageText(430, 452, "Z: Next   X: Skip", 12);
+    let objPanel = MakePanel(14, 336, 626, 410, 120);
+    let portFile = CharePortraitFile(speaker);
+    let objPort = -1;
+    if(portFile != "")
+    {
+        objPort = ObjPrim_Create(OBJ_SPRITE_2D);
+        Obj_SetRenderPriorityI(objPort, 25);
+        ObjPrim_SetTexture(objPort, GetModuleDirectory() ~ "script/TSLSR/" ~ portFile);
+        ObjSprite2D_SetSourceRect(objPort, 0, 0, 512, 512);
+        ObjRender_SetBlendType(objPort, BLEND_ALPHA);
+        ObjRender_SetAlpha(objPort, 255);
+        let pX = 376;
+        if(portFile == "chare/reimu.png") { pX = 24; }
+        if(portFile == "chare/marisa.png") { pX = 24; }
+        if(portFile == "chare/aya.png") { pX = 24; }
+        ObjSprite2D_SetDestRect(objPort, pX, 84, pX + 240, 84 + 240);
+    }
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let skipped = false;
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; skipped = true; }
+        t++;
+        if(t >= 420) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objName);
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+    if(objPort != -1) { Obj_Delete(objPort); }
+    return skipped;
+}
+
+// 阿灯战前对话（设计稿 8.3.1 的占位文本）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("阿灯", "晚上好！这些灯全是我点的哦。漂亮吧？")) { return; }
+        if(ShowDialogueLine("灵梦", "灯自己亮的原因找到了。香火都被你弄乱了，谁准你点的？")) { return; }
+        if(ShowDialogueLine("阿灯", "是长明大人说的……灯亮了，大家就会想起这条街。")) { return; }
+        ShowDialogueLine("灵梦", "那就先关掉。回去睡觉。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("阿灯", "咦？你也是来学点灯的吗？")) { return; }
+        if(ShowDialogueLine("魔理沙", "当然。能点出这么大片灯海的魔法，谁不想学？")) { return; }
+        if(ShowDialogueLine("阿灯", "可是长明大人说，要打赢我才能教……")) { return; }
+        ShowDialogueLine("魔理沙", "成交。看好了！");
+    }
+    else
+    {
+        if(ShowDialogueLine("阿灯", "那、那个……你举着的是什么？")) { return; }
+        if(ShowDialogueLine("文", "相机！『灯自己亮』的独家照片，能拍你吗？")) { return; }
+        if(ShowDialogueLine("阿灯", "拍照的话，要打光……")) { return; }
+        ShowDialogueLine("文", "不用不用，你本身就是光。先拍再说！");
+    }
+}
+
+// 阿灯败北对话（设计稿 8.3.1）
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("阿灯", "灯灭了……长明大人还会再点的。")) { return; }
+        ShowDialogueLine("灵梦", "那就连那个长明一起找。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("阿灯", "我输了……你学会了吗？")) { return; }
+        ShowDialogueLine("魔理沙", "基础是懂了一点。剩下的，找长明问去。");
+    }
+    else
+    {
+        if(ShowDialogueLine("阿灯", "拍、拍到了吗……？")) { return; }
+        ShowDialogueLine("文", "拍到了。素材够啦，下一站！");
+    }
+}
+
+function DC(let n) { return trunc(n * gDNCount + 0.999); }
+function DI(let n)
+{
+    let r = trunc(n * gDNInterval + 0.999);
+    if(r < 10) { r = 10; }
+    return r;
+}
+function DHP(let n) { return trunc(n * gDNHP + 0.999); }
+
+// 创建阿灯 Boss 场景。isMidboss=true 时只放中 Boss 弱化版非符。
+function CreateAkatouScene(let isMidboss)
+{
+    let suffix = DiffSuffix();
+    let dir = gStageDir ~ "../bosses/akato/";
+    let scene = ObjEnemyBossScene_Create();
+    if(isMidboss)
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Akatou_Midboss_" ~ suffix ~ ".dnh");
+    }
+    else
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Akatou_NonSpell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Akatou_Spell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Akatou_NonSpell2_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Akatou_Final_" ~ suffix ~ ".dnh");
+    }
+    ObjEnemyBossScene_LoadInThread(scene);
+    ObjEnemyBossScene_Regist(scene);
+    return scene;
+}
+
+task TStage
+{
+    InitStageDifficulty();
+    PlayBgmNum(3);
+    PlaySeName("se_stage_start");
+    TEnvLoop("se_env_lamp", 600);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 0);
+    ObjPrim_SetTexture(objBg, gStageDir ~ "stage1_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    TStageCard("第一面　城郊煤气灯街", 140);
+    loop(60) { yield; }
+
+    // ---- 道中 A（35s）----
+    TDanmakuA();
+    loop(35 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(3); CloseStgScene(); return; }
+
+    // ---- 中 Boss：阿灯（非符 1 弱化）----
+    let scene = CreateAkatouScene(true);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    if(GetPlayerState() != STATE_END) { PlaySeName("se_midboss_out"); }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(3); CloseStgScene(); return; }
+    loop(120) { yield; }
+
+    // ---- 道中 B（30s）----
+    TStageCard("灯，自己亮了。", 180);
+    TDanmakuB();
+    loop(30 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(3); CloseStgScene(); return; }
+
+    // 道中 B 结束后清空残留敌弹，稍作停顿
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+
+    // ---- 战前对话 ----
+    PlayBossDialogueBefore();
+    StopBgmNum(3);
+    PlayBgmNum(4);
+
+    // ---- Boss：阿灯（非符 1 → 符卡 1 → 非符 2 → 终符）----
+    scene = CreateAkatouScene(false);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    StopBgmNum(4);
+    if(GetPlayerState() != STATE_END) { PlayBossDialogueAfter(); }
+    loop(150) { yield; }
+
+    CloseStgScene();
+}
+
+// 道中 A：0~8 灯芯×8，8~16 灯芯×10，16~24 提灯×2，24~30 灯芯×8 两侧，30~35 提灯×1。
+task TDanmakuA
+{
+    ascent(i in 0..8)
+    {
+        TEnemyWick(60 + i * 30, -20);
+        loop(60) { yield; }
+    }
+    ascent(i in 0..10)
+    {
+        TEnemyWick(560 - i * 30, -20);
+        loop(48) { yield; }
+    }
+    TEnemyLantern(210, -40, 0);
+    loop(240) { yield; }
+    TEnemyLantern(430, -40, 0);
+    loop(240) { yield; }
+    ascent(i in 0..8)
+    {
+        if(i % 2 == 0) { TEnemyWick(40, 30 + i * 20); }
+        else { TEnemyWick(600, 30 + i * 20); }
+        loop(45) { yield; }
+    }
+    TEnemyLantern(320, -40, 1);
+    loop(300) { yield; }
+}
+
+// 道中 B：0~8 灯芯×10，8~15 提灯×2，15~22 灯芯×12，22~30 提灯×1 + 灯芯×6。
+task TDanmakuB
+{
+    ascent(i in 0..10)
+    {
+        TEnemyWick(80 + i * 48, -20);
+        loop(48) { yield; }
+    }
+    TEnemyLantern(140, -40, 0);
+    TEnemyLantern(500, -40, 0);
+    loop(420) { yield; }
+    ascent(i in 0..12)
+    {
+        TEnemyWick(310 + (i - 6) * 26, -20);
+        loop(35) { yield; }
+    }
+    TEnemyLantern(320, -40, 1);
+    ascent(i in 0..6)
+    {
+        TEnemyWick(60 + i * 100, -20);
+        loop(40) { yield; }
+    }
+    loop(240) { yield; }
+}
+
+// 灯芯（小怪）：每 55f 朝自机 3-way 朱红小玉；下落弧线后上升离场。
+task TEnemyWick(let sx, let sy)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/wick.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+    ObjMove_SetDestAtFrame(obj, sx, 250, 180);
+
+    let frame = 0;
+    let fireTimer = 20;
+    let state = 0;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(state == 0 && frame >= 180)
+        {
+            state = 1;
+            ObjMove_SetDestAtFrame(obj, sx, -70, 110);
+        }
+        if(state == 1 && y < -50) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 420)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                let n = DC(3);
+                ascent(i in 0..n)
+                {
+                    CreateShotA1(x, y, 2.0 * gDNSpeed, aim - 10.0 + 20.0 * i / (n - 1), gShotRed3, 0);
+                }
+                fireTimer = DI(55);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 提灯（中怪）：mode 0 = 12-way 环；mode 1 = 8-way 环 + 朝自机白大玉。
+task TEnemyLantern(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/lantern.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 140, 150);
+
+    let state = 0;
+    let frame = 0;
+    let stayTimer = 0;
+    let fireTimer = 30;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(state == 0 && frame >= 150)
+        {
+            state = 1;
+            stayTimer = 0;
+        }
+        if(state == 1)
+        {
+            stayTimer++;
+            if(stayTimer >= 240)
+            {
+                state = 2;
+                ObjMove_SetDestAtFrame(obj, sx, -70, 150);
+            }
+        }
+        if(state == 2 && y < -50) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let n = DC(12);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.8 * gDNSpeed, i * 360.0 / n, gShotRed3, 0);
+                    }
+                    fireTimer = DI(70);
+                }
+                else
+                {
+                    let n = DC(8);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.4 * gDNSpeed, i * 360.0 / n, gShotGold3, 0);
+                    }
+                    CreateShotA1(x, y, 2.4 * gDNSpeed, GetAngleToPlayer(obj), gShotWhite8, 0);
+                    fireTimer = DI(90);
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

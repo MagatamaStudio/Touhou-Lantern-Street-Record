@@ -1,0 +1,17 @@
+shot_image = "./reimu_shot.png"
+
+ShotData{
+    id = 1
+    rect = (0, 0, 6, 12)
+    render = ALPHA
+    alpha = 255
+    collision = 4
+}
+
+ShotData{
+    id = 2
+    rect = (8, 0, 20, 12)
+    render = ALPHA
+    alpha = 255
+    collision = 6
+}

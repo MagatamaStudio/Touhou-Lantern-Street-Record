@@ -1,0 +1,47 @@
+// 碎片发放（仅限关卡/Boss 脚本引入：用到 GetPlayerLife / SetPlayerLife /
+// GetPlayerSpell / SetPlayerSpell，这些在包脚本里没有绑定）。
+#include "script/TSLSR/system/TSLA_State.txt"
+
+// 残机碎片 +n：集 5 个残机 +1（残机上限 8；已满则不再计数）
+function TSLA_AddLifeFrag(let n)
+{
+    TSLA_LoadState();
+    let g = GetAreaCommonData(TSLA_StateArea(), "lifeFrag", 0);
+    if(GetPlayerLife() >= 8)
+    {
+        g = 0;
+    }
+    else
+    {
+        g = g + n;
+        if(g >= 5)
+        {
+            g = g - 5;
+            SetPlayerLife(GetPlayerLife() + 1);
+        }
+    }
+    SetAreaCommonData(TSLA_StateArea(), "lifeFrag", g);
+    TSLA_SaveState();
+}
+
+// 符卡碎片 +n：集 3 个 Bomb +1（Bomb 上限 8；已满则不再计数）
+function TSLA_AddSpellFrag(let n)
+{
+    TSLA_LoadState();
+    let g = GetAreaCommonData(TSLA_StateArea(), "spellFrag", 0);
+    if(GetPlayerSpell() >= 8)
+    {
+        g = 0;
+    }
+    else
+    {
+        g = g + n;
+        if(g >= 3)
+        {
+            g = g - 3;
+            SetPlayerSpell(GetPlayerSpell() + 1);
+        }
+    }
+    SetAreaCommonData(TSLA_StateArea(), "spellFrag", g);
+    TSLA_SaveState();
+}

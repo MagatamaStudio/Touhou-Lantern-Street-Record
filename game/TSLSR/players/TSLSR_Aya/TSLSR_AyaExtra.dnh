@@ -1,0 +1,23 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Aya"]
+#Title["射命丸文"]
+#Text["Extra 用射命丸文：初始残机 3 / Bomb 2 / 火力 400"]
+#ReplayName["Aya"]
+#Image["./aya_select.png"]
+
+// Extra 关用自机（设计稿 3.2：Extra 初始残机 3、Bomb 2、火力 400）。
+let gCharId = 2;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "aya_shotdata.txt";
+let gSpriteFile = "aya_test.png";
+let gHitboxFile = "aya_hitbox.png";
+let gFastSpeed = 5.0;
+let gSlowSpeed = 2.2;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+let gInitLife = 3;
+let gInitBomb = 2;
+let gInitPower = 400;
+
+#include "../TSLSR_PlayerCommon.txt"

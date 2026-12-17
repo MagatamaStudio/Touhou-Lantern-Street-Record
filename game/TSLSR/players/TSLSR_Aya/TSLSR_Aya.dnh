@@ -1,0 +1,24 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Aya"]
+#Title["射命丸文"]
+#Text["风刃与纸片　移速 5.0 / 2.2　Bomb 风符「天狗道」"]
+#ReplayName["Aya"]
+#Image["./aya_select.png"]
+
+// 射命丸文 —— 「风与纸片」。设计稿 4.3。
+let gCharId = 2;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "aya_shotdata.txt";
+let gSpriteFile = "aya_test.png";
+let gHitboxFile = "aya_hitbox.png";
+let gFastSpeed = 5.0;
+let gSlowSpeed = 2.2;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+// 初始资源（主难度）：残机 3 / Bomb 3 / 火力 100
+let gInitLife = 3;
+let gInitBomb = 3;
+let gInitPower = 100;
+
+#include "../TSLSR_PlayerCommon.txt"

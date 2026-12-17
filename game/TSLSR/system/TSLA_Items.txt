@@ -1,0 +1,69 @@
+// TSLSR 自定义掉落道具（自绘 20x20 贴图 + 自己落下/拾取/自动收取，替换引擎内置小图标道具）。
+// 仅限关卡/Boss 脚本引入（使用 GetPlayerX/GetPlayerPower 等 StgStageScript 绑定）。
+// 由 TDropItem(kind, x, y, val) 掉落：kind = "power" 火力 / "point" 点数 / "lifefrag" 残机碎片 / "spellfrag" 符卡碎片。
+#include "script/TSLSR/system/TSLA_Frags.txt"
+
+function TSLSR_PointValue()
+{
+    if(gDifficulty == 0) { return 5000; }
+    if(gDifficulty == 1) { return 10000; }
+    if(gDifficulty == 2) { return 15000; }
+    return 20000;
+}
+
+task TDropItem(let kind, let x0, let y0, let val)
+{
+    let idir = GetModuleDirectory() ~ "script/TSLSR/items/";
+    let tex = idir ~ "item_point.png";
+    if(kind == "power") { tex = idir ~ "item_power.png"; }
+    else if(kind == "lifefrag") { tex = idir ~ "item_lifefrag.png"; }
+    else if(kind == "spellfrag") { tex = idir ~ "item_spellfrag.png"; }
+
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(obj, 26);
+    ObjPrim_SetTexture(obj, tex);
+    ObjRender_SetBlendType(obj, BLEND_ALPHA);
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 20, 20);
+    ObjSprite2D_SetDestCenter(obj);
+
+    let x = x0;
+    let y = y0;
+    let f = 0;
+    let got = false;
+    while(!got && f < 150)
+    {
+        if(f > 0) { y = y + 1.6; }
+        ObjRender_SetPosition(obj, x, y, 1);
+        ObjRender_SetAlpha(obj, 255);
+        let dx = GetPlayerX() - x;
+        let dy = GetPlayerY() - y;
+        if(dx * dx + dy * dy < 900) { got = true; }
+        if(y > 440) { got = true; }
+        f++;
+        yield;
+    }
+    Obj_Delete(obj);
+
+    if(kind == "power")
+    {
+        if(GetPlayerPower() >= 400) { AddScore(1000); }
+        else { SetPlayerPower(GetPlayerPower() + 1); }
+        PlaySeName("se_item_power");
+    }
+    else if(kind == "point")
+    {
+        if(val > 0) { AddScore(val); }
+        else { AddScore(TSLSR_PointValue()); }
+        PlaySeName("se_item_point");
+    }
+    else if(kind == "lifefrag")
+    {
+        TSLA_AddLifeFrag(1);
+        PlaySeName("se_item_frag");
+    }
+    else if(kind == "spellfrag")
+    {
+        TSLA_AddSpellFrag(1);
+        PlaySeName("se_item_frag");
+    }
+}

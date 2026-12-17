@@ -1,0 +1,253 @@
+// 第六面「“不该存在的街”」的公共实现。
+// 由 stages/Stage6_<Difficulty>_<Char>.dnh 设置 gDifficulty / gCharId 后 #include 本文件。
+// 道中 B 为 40s（设计稿 5.2），故把 gDanmakuBFrames 设为 40。
+let gStageDir = GetCurrentScriptDirectory();
+let gStageTitle = "第六面　「不该存在的街」";
+let gStageClue = "街的尽头，有一盏谁也不记得的灯。";
+let gBossFolder = "nagaaki";
+let gBossPrefix = "TSLSR_Nagaaki";
+
+#include "./StageCommon.txt"
+
+gDanmakuBgmNum = 13;
+gBossBgmNum = 14;
+gEnvSe = "se_env_wind";
+gEnvFrames = 420;
+gStageBgFile = "stage6_bg.png";
+
+gDanmakuBFrames = 40;
+
+// 长明战前对话（设计稿 8.3.6）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("长明", "欢迎来到不该存在的街。你们看到的每一盏灯，都曾是某个人的记忆。")) { return; }
+        if(ShowDialogueLine("灵梦", "整座城的夜晚都被你借走了。该还了。")) { return; }
+        if(ShowDialogueLine("长明", "还回去，它们就真的消失了。连记得的人都没有。")) { return; }
+        ShowDialogueLine("灵梦", "规矩就是规矩。灯可以留一盏。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("长明", "让整条街永远亮着……你也想学会这个魔法吗？")) { return; }
+        if(ShowDialogueLine("魔理沙", "想啊。但我可不想把整座城搭进去。")) { return; }
+        if(ShowDialogueLine("长明", "那便来试试。赢了，就带走一盏灯。")) { return; }
+        ShowDialogueLine("魔理沙", "正合我意！");
+    }
+    else
+    {
+        if(ShowDialogueLine("长明", "记者。你会怎么写这条街？")) { return; }
+        if(ShowDialogueLine("文", "写清楚，写真实，写到有人记得为止。")) { return; }
+        if(ShowDialogueLine("长明", "若是无人相信呢？")) { return; }
+        ShowDialogueLine("文", "那就先拍下来——照片不会说谎！");
+    }
+}
+
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("长明", "灯，熄了一盏又一盏……可你们还在这里。原来，被记住并不需要整条街都亮着。")) { return; }
+        ShowDialogueLine("灵梦", "留一盏。剩下的，交给我们记得。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("长明", "你带不走整条街。但这一盏，可以留给你。")) { return; }
+        ShowDialogueLine("魔理沙", "灯灭了，你还记得。这就够了。");
+    }
+    else
+    {
+        if(ShowDialogueLine("长明", "……明天的头版，会有人看吗？")) { return; }
+        ShowDialogueLine("文", "会。这条街的结局，我会登在头版。");
+    }
+}
+
+// 道中 A：0~8 街影×8 两侧→中央，8~16 霓虹草×2 左右，16~24 街影×10 上方左右，
+//         24~30 霓虹草×1（B），30~35 街影×12 斜线交差。
+task TDanmakuA
+{
+    ascent(i in 0..8)
+    {
+        if(i % 2 == 0) { TEnemyShadow(30, 90 + i * 36, 0); }
+        else { TEnemyShadow(610, 90 + i * 36, 0); }
+        loop(60) { yield; }
+    }
+    TEnemyNeongrass(140, -30, 0);
+    TEnemyNeongrass(500, -30, 0);
+    loop(480) { yield; }
+    ascent(i in 0..10)
+    {
+        TEnemyShadow(80 + i * 50, -20, 1);
+        loop(48) { yield; }
+    }
+    TEnemyNeongrass(320, -30, 1);
+    loop(360) { yield; }
+    ascent(i in 0..12)
+    {
+        if(i % 2 == 0) { TEnemyShadow(60 + i * 18, -20, 2); }
+        else { TEnemyShadow(580 - i * 18, -20, 2); }
+        loop(25) { yield; }
+    }
+    loop(300) { yield; }
+}
+
+// 道中 B（40s）：0~8 街影×10 上方，8~16 霓虹草×2，16~24 街影×12 两侧，
+//              24~32 霓虹草×2（B），32~40 街影×12 + 霓虹草×1。
+task TDanmakuB
+{
+    ascent(i in 0..10)
+    {
+        TEnemyShadow(70 + i * 50, -20, 1);
+        loop(48) { yield; }
+    }
+    TEnemyNeongrass(160, -30, 0);
+    TEnemyNeongrass(480, -30, 0);
+    loop(480) { yield; }
+    ascent(i in 0..12)
+    {
+        if(i % 2 == 0) { TEnemyShadow(30, 70 + i * 30, 0); }
+        else { TEnemyShadow(610, 70 + i * 30, 0); }
+        loop(40) { yield; }
+    }
+    TEnemyNeongrass(180, -30, 1);
+    TEnemyNeongrass(460, -30, 1);
+    loop(480) { yield; }
+    ascent(i in 0..12)
+    {
+        TEnemyShadow(80 + i * 42, -20, 1);
+        loop(30) { yield; }
+    }
+    TEnemyNeongrass(320, -30, 0);
+    loop(200) { yield; }
+}
+
+// 街影（小怪）：每 50f 朝自机 2-way 朱红小玉 + 2-way 白快弹。
+// mode 0 两侧→中央 / 1 上方下降 / 2 斜线交差。
+task TEnemyShadow(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/streetshadow.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, 320, sy + 60, 240); }
+    else if(mode == 1) { ObjMove_SetDestAtFrame(obj, sx, 430, 240); }
+    else
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 620, 420, 260); }
+        else { ObjMove_SetDestAtFrame(obj, 20, 420, 260); }
+    }
+
+    let frame = 0;
+    let fireTimer = 20;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 40 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 380) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                CreateShotA1(x, y, 2.2 * gDNSpeed, aim - 8.0, gShotRed3, 0);
+                CreateShotA1(x, y, 2.2 * gDNSpeed, aim + 8.0, gShotRed3, 0);
+                CreateShotA1(x, y, 3.0 * gDNSpeed, aim - 4.0, gShotWhite3, 0);
+                CreateShotA1(x, y, 3.0 * gDNSpeed, aim + 4.0, gShotWhite3, 0);
+                fireTimer = DI(50);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 霓虹草（中怪）：mode 0 = 每 20f 6-way 旋转环（金/青交替，每次 +6°）；
+// mode 1 = 每 60f 金大玉 + 10-way 青环。
+task TEnemyNeongrass(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/neongrass.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 150, 140);
+
+    let frame = 0;
+    let fireTimer = 30;
+    let rot = 0.0;
+    let flop = 0;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(frame == 720) { ObjMove_SetDestAtFrame(obj, sx, -70, 140); }
+        if(frame > 720 && y < -40) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let n = DC(6);
+                    ascent(i in 0..n)
+                    {
+                        if(flop == 0) { CreateShotA1(x, y, 1.2 * gDNSpeed, rot + i * 360.0 / n, gShotGold3, 0); }
+                        else { CreateShotA1(x, y, 1.2 * gDNSpeed, rot + i * 360.0 / n, gShotCyan3, 0); }
+                    }
+                    flop = 1 - flop;
+                    rot = rot + 6.0;
+                    fireTimer = DI(20);
+                }
+                else
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    CreateShotA1(x, y, 2.2 * gDNSpeed, aim, gShotWhite8, 0);
+                    let n = DC(10);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.6 * gDNSpeed, i * 360.0 / n, gShotCyan3, 0);
+                    }
+                    fireTimer = DI(60);
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

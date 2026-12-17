@@ -1,0 +1,458 @@
+// 第三面「百货店 / 咖啡馆」的公共实现。
+// 由 stages/Stage3_<Difficulty>_<Char>.dnh 设置 gDifficulty / gCharId 后 #include 本文件。
+// 初版：道中 A → 中 Boss 琉璃 → 道中 B → Boss 琉璃（非符 1 → 符卡 1 → 非符 2 → 终符）。
+// 数值为按设计稿 6.3 / 7.3 / 1.4 缩放的初稿，尚待实机校准。
+
+let gStageDir = GetCurrentScriptDirectory();
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gShotRed3 = 1;
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let gDNCount = 1.0;
+let gDNInterval = 1.0;
+let gDNSpeed = 1.0;
+let gDNHP = 1.0;
+
+@Initialize
+{
+    LoadEnemyShotData(gStageDir ~ "../shots/stage1_shotdata.txt");
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function InitStageDifficulty()
+{
+    if(gDifficulty == 0)
+    {
+        gDNCount = 0.75; gDNInterval = 1.2; gDNSpeed = 0.85; gDNHP = 0.8;
+    }
+    else if(gDifficulty == 1)
+    {
+        gDNCount = 1.0; gDNInterval = 1.0; gDNSpeed = 1.0; gDNHP = 1.0;
+    }
+    else if(gDifficulty == 2)
+    {
+        gDNCount = 1.25; gDNInterval = 0.85; gDNSpeed = 1.15; gDNHP = 1.15;
+    }
+    else
+    {
+        gDNCount = 1.5; gDNInterval = 0.75; gDNSpeed = 1.25; gDNHP = 1.3;
+    }
+}
+
+function DiffSuffix()
+{
+    if(gDifficulty == 0) { return "Easy"; }
+    if(gDifficulty == 1) { return "Normal"; }
+    if(gDifficulty == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+function DC(let n) { return trunc(n * gDNCount + 0.999); }
+function DI(let n)
+{
+    let r = trunc(n * gDNInterval + 0.999);
+    if(r < 10) { r = 10; }
+    return r;
+}
+function DHP(let n) { return trunc(n * gDNHP + 0.999); }
+
+function CreateStageText(let x, let y, let text, let fontSize)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 238, 196);
+    ObjText_SetFontColorBottom(obj, 214, 164, 74);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+task TStageCard(let text, let frames)
+{
+    let obj = CreateStageText(196, 212, text, 28);
+    loop(frames) { yield; }
+    Obj_Delete(obj);
+}
+
+function ShowDialogueLine(let speaker, let text)
+{
+    let objName = CreateStageText(54, 344, speaker, 16);
+    let objLine = CreateStageText(26, 374, text, 15);
+    let objHint = CreateStageText(430, 452, "Z: Next   X: Skip", 12);
+    let objPanel = MakePanel(14, 336, 626, 410, 120);
+    let portFile = CharePortraitFile(speaker);
+    let objPort = -1;
+    if(portFile != "")
+    {
+        objPort = ObjPrim_Create(OBJ_SPRITE_2D);
+        Obj_SetRenderPriorityI(objPort, 25);
+        ObjPrim_SetTexture(objPort, GetModuleDirectory() ~ "script/TSLSR/" ~ portFile);
+        ObjSprite2D_SetSourceRect(objPort, 0, 0, 512, 512);
+        ObjRender_SetBlendType(objPort, BLEND_ALPHA);
+        ObjRender_SetAlpha(objPort, 255);
+        let pX = 376;
+        if(portFile == "chare/reimu.png") { pX = 24; }
+        if(portFile == "chare/marisa.png") { pX = 24; }
+        if(portFile == "chare/aya.png") { pX = 24; }
+        ObjSprite2D_SetDestRect(objPort, pX, 84, pX + 240, 84 + 240);
+    }
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let skipped = false;
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; skipped = true; }
+        t++;
+        if(t >= 420) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objName);
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+    if(objPort != -1) { Obj_Delete(objPort); }
+    return skipped;
+}
+
+// 琉璃战前对话（设计稿 8.3.3）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("琉璃", "欢迎光临。本店今日照常营业……虽然，已没有客人。")) { return; }
+        if(ShowDialogueLine("灵梦", "这家百货店早拆了。橱窗里的东西也该散了。")) { return; }
+        if(ShowDialogueLine("琉璃", "拆掉的只是房子。橱窗里的春天，还在这里。")) { return; }
+        ShowDialogueLine("灵梦", "那我把它关掉。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("琉璃", "会动的魔法人偶……您也是来修的吗？")) { return; }
+        if(ShowDialogueLine("魔理沙", "修？我倒是想拆开来学学怎么动。")) { return; }
+        if(ShowDialogueLine("琉璃", "请不要拆坏……这是这条街，最后的橱窗。")) { return; }
+        ShowDialogueLine("魔理沙", "那得先看看你有多结实。");
+    }
+    else
+    {
+        if(ShowDialogueLine("琉璃", "拍照……可以。请不要把它们当旧闻。")) { return; }
+        if(ShowDialogueLine("文", "复活百货店！整排橱窗都动了，这照片能上头版吧？")) { return; }
+        if(ShowDialogueLine("琉璃", "头版……是会被记住的地方吗？")) { return; }
+        ShowDialogueLine("文", "是！所以请站着别动。");
+    }
+}
+
+// 琉璃败北对话（设计稿 8.3.3）
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("琉璃", "橱窗里的春天……原来一直停在玻璃里。谢谢你们来看。")) { return; }
+        ShowDialogueLine("灵梦", "下次开店，别挑半夜。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("琉璃", "玻璃碎了，春天也碎了……但好像，轻松了。")) { return; }
+        ShowDialogueLine("魔理沙", "魔法我学到了。下次做个更结实的。");
+    }
+    else
+    {
+        if(ShowDialogueLine("琉璃", "原来，被拍下来，也是一种被记住。")) { return; }
+        ShowDialogueLine("文", "标题就写『橱窗的最后一夜』！");
+    }
+}
+
+// 创建琉璃 Boss 场景。isMidboss=true 时只放中 Boss 弱化版非符。
+function CreateRuriScene(let isMidboss)
+{
+    let suffix = DiffSuffix();
+    let dir = gStageDir ~ "../bosses/ruri/";
+    let scene = ObjEnemyBossScene_Create();
+    if(isMidboss)
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Ruri_Midboss_" ~ suffix ~ ".dnh");
+    }
+    else
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Ruri_NonSpell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Ruri_Spell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Ruri_NonSpell2_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Ruri_Final_" ~ suffix ~ ".dnh");
+    }
+    ObjEnemyBossScene_LoadInThread(scene);
+    ObjEnemyBossScene_Regist(scene);
+    return scene;
+}
+
+task TStage
+{
+    InitStageDifficulty();
+    PlayBgmNum(7);
+    PlaySeName("se_stage_start");
+    TEnvLoop("se_env_glass", 660);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 0);
+    ObjPrim_SetTexture(objBg, GetCurrentScriptDirectory() ~ "stage3_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    TStageCard("第三面　百货店 / 咖啡馆", 140);
+    loop(60) { yield; }
+
+    // ---- 道中 A（35s）----
+    TDanmakuA();
+    loop(35 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(7); CloseStgScene(); return; }
+
+    // ---- 中 Boss：琉璃（非符 1 弱化）----
+    let scene = CreateRuriScene(true);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    if(GetPlayerState() != STATE_END) { PlaySeName("se_midboss_out"); }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(7); CloseStgScene(); return; }
+    loop(120) { yield; }
+
+    // ---- 道中 B（30s）----
+    TStageCard("拆掉的百货店，橱窗又亮了。", 180);
+    TDanmakuB();
+    loop(30 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(7); CloseStgScene(); return; }
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+
+    // ---- 战前对话 ----
+    PlayBossDialogueBefore();
+    StopBgmNum(7);
+    PlayBgmNum(8);
+
+    // ---- Boss：琉璃（非符 1 → 符卡 1 → 非符 2 → 终符）----
+    scene = CreateRuriScene(false);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    StopBgmNum(8);
+    if(GetPlayerState() != STATE_END) { PlayBossDialogueAfter(); }
+    loop(150) { yield; }
+
+    CloseStgScene();
+}
+
+// 道中 A：0~8 蝶×8 上方曲线，8~16 蝶×10 两侧，16~24 人偶×2，24~30 蝶×8 聚拢，30~35 人偶×1。
+task TDanmakuA
+{
+    ascent(i in 0..8)
+    {
+        TEnemyButterfly(90 + i * 60, -20, 0);
+        loop(60) { yield; }
+    }
+    ascent(i in 0..10)
+    {
+        if(i % 2 == 0) { TEnemyButterfly(30, 40 + i * 36, 1); }
+        else { TEnemyButterfly(610, 40 + i * 36, 1); }
+        loop(48) { yield; }
+    }
+    TEnemyDoll(220, -30, 0);
+    TEnemyDoll(420, -30, 0);
+    loop(480) { yield; }
+    ascent(i in 0..8)
+    {
+        TEnemyButterfly(320 + (i % 4 - 1.5) * 120, -20 - (i / 4) * 40, 2);
+        loop(45) { yield; }
+    }
+    TEnemyDoll(320, -30, 1);
+    loop(300) { yield; }
+}
+
+// 道中 B：0~8 蝶×10 横穿，8~15 人偶×2，15~22 蝶×12 上方方阵，22~30 人偶×1 + 蝶×4。
+task TDanmakuB
+{
+    ascent(i in 0..10)
+    {
+        if(i % 2 == 0) { TEnemyButterfly(20, 60 + i * 34, 3); }
+        else { TEnemyButterfly(620, 60 + i * 34, 3); }
+        loop(48) { yield; }
+    }
+    TEnemyDoll(140, -30, 0);
+    TEnemyDoll(500, -30, 0);
+    loop(420) { yield; }
+    ascent(i in 0..12)
+    {
+        TEnemyButterfly(120 + (i % 6) * 80, -20 - (i / 6) * 40, 4);
+        loop(35) { yield; }
+    }
+    TEnemyDoll(320, -30, 1);
+    ascent(i in 0..4)
+    {
+        if(i % 2 == 0) { TEnemyButterfly(20, 80 + i * 40, 3); }
+        else { TEnemyButterfly(620, 80 + i * 40, 3); }
+        loop(40) { yield; }
+    }
+    loop(240) { yield; }
+}
+
+// 玻璃蝶（小怪）：每 50f 朝自机 3-way 白棱弹；从两侧橱窗飞出。
+// mode 0 上方曲线 / 1 两侧 / 2 中央聚拢 / 3 横穿 / 4 上方方阵下降。
+task TEnemyButterfly(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/butterfly.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, sx + 60, 430, 240); }
+    else if(mode == 1 || mode == 3)
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 620, sy + 20, 250); }
+        else { ObjMove_SetDestAtFrame(obj, 20, sy + 20, 250); }
+    }
+    else if(mode == 2) { ObjMove_SetDestAtFrame(obj, 320, 170, 220); }
+    else { ObjMove_SetDestAtFrame(obj, sx, 430, 240); }
+
+    let frame = 0;
+    let fireTimer = 20;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 40 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 360) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                let n = DC(3);
+                ascent(i in 0..n)
+                {
+                    CreateShotA1(x, y, 2.2 * gDNSpeed, aim - 15.0 + 30.0 * i / (n - 1), gShotWhite3, 0);
+                }
+                fireTimer = DI(50);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 延迟折射：环发 n 发青玻璃片，30f 后左右交替 ±40° 折射一次。
+task TReflectShots(let sx, let sy, let n, let sp)
+{
+    let cnt = n;
+    if(cnt > 20) { cnt = 20; }
+    let arr = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    ascent(i in 0..cnt)
+    {
+        arr[i] = CreateShotA1(sx, sy, sp, i * 360.0 / n, gShotCyan3, 0);
+    }
+    loop(30) { yield; }
+    ascent(i in 0..cnt)
+    {
+        let o = arr[i];
+        if(!Obj_IsDeleted(o))
+        {
+            let a = ObjMove_GetAngle(o);
+            if(i % 2 == 0) { ObjMove_SetAngle(o, a + 40.0); }
+            else { ObjMove_SetAngle(o, a - 40.0); }
+        }
+    }
+}
+
+// 橱窗人偶（中怪）：mode 0 = 5-way 扇；mode 1 = 12-way 青环 + 30f 后折射。
+task TEnemyDoll(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/doll.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 150, 150);
+
+    let frame = 0;
+    let fireTimer = 30;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(frame == 150) { ObjMove_SetDestAtFrame(obj, sx, 250, 360); }
+        if(frame == 600) { ObjMove_SetDestAtFrame(obj, sx, -70, 150); }
+        if(frame > 600 && y < -40) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    let n = DC(5);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 2.0 * gDNSpeed, aim - 30.0 + 60.0 * i / (n - 1), gShotRed3, 0);
+                    }
+                    fireTimer = DI(60);
+                }
+                else
+                {
+                    let n = DC(12);
+                    TReflectShots(x, y, n, 1.8 * gDNSpeed);
+                    fireTimer = DI(100);
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

@@ -1,0 +1,24 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Marisa"]
+#Title["雾雨魔理沙"]
+#Text["星弹与侧激光　移速 4.6 / 2.0　Bomb 恋符「Master Spark」"]
+#ReplayName["Marisa"]
+#Image["./marisa_select.png"]
+
+// 雾雨魔理沙 —— 「星与魔炮」。设计稿 4.3。
+let gCharId = 1;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "marisa_shotdata.txt";
+let gSpriteFile = "marisa_test.png";
+let gHitboxFile = "marisa_hitbox.png";
+let gFastSpeed = 4.6;
+let gSlowSpeed = 2.0;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+// 初始资源（主难度）：残机 3 / Bomb 3 / 火力 100
+let gInitLife = 3;
+let gInitBomb = 3;
+let gInitPower = 100;
+
+#include "../TSLSR_PlayerCommon.txt"

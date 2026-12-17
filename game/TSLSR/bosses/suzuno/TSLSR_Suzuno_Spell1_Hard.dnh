@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["轨符「脱轨时刻表」"]
+#Text["铃野 - 符卡 1"]
+#Image["../../enemies/suzuno.png"]
+
+// 由 game/tools/gen_suzuno_wrappers.py 生成，请勿手改本文件；改 SuzunoCommon.txt 或生成脚本。
+let gDifficulty = 2;
+let gPhase = 1;
+let gMidboss = false;
+#include "./SuzunoCommon.txt"

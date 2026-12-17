@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["灯符「万灯归一」"]
+#Text["阿灯 - 终符"]
+#Image["../../enemies/akato.png"]
+
+// 由 game/tools/gen_boss_wrappers.py 生成，请勿手改本文件；改 AkatouCommon.txt 或生成脚本。
+let gDifficulty = 3;
+let gPhase = 3;
+let gMidboss = false;
+#include "./AkatouCommon.txt"

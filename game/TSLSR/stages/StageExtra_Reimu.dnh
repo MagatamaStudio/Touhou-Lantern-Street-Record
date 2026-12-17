@@ -1,0 +1,10 @@
+#TouhouDanmakufu[Stage]
+#ScriptVersion[3]
+#Title["Extra　白天空街 / 电车"]
+#Text["Extra　白天空街 / 电车"]
+#Background["script/TSLSR/stages/NoBackground.txt"]
+#System["script/TSLSR/system/TSLA_System.txt"]
+
+// 由 game/tools/gen_extra_wrappers.py 生成，请勿手改本文件。
+let gCharId = 0;
+#include "./StageExtraMain.txt"

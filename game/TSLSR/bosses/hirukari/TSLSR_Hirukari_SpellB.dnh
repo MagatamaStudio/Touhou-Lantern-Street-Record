@@ -1,0 +1,9 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["昼符「白日的空街」"]
+#Text["昼灯 - 符卡 B"]
+#Image["../../enemies/hirukari.png"]
+
+// 由 game/tools/gen_extra_wrappers.py 生成，请勿手改本文件；改 HirukariCommon.txt 或生成脚本。
+let gPhase = 12;
+#include "./HirukariCommon.txt"

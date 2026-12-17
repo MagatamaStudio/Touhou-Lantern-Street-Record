@@ -1,0 +1,10 @@
+# 本地开发/第三方/归档（不随 GitHub 仓库分发）
+_danmakufu/
+dist/
+
+# 临时文件
+game/bgm_project/_test/
+game/bgm_project/_doc.txt
+game/bgm_project/_crop.png
+*.pyc
+__pycache__/

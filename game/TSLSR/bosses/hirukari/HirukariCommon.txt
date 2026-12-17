@@ -1,0 +1,362 @@
+// Extra Boss 昼灯的公共实现（设计稿 7.7）。
+// Extra 固定 H/L 形态；弹速按 Extra 档 ×1.05（数量/间隔 ×1.0）。
+// 包装脚本设置 gPhase = 10 非符1 / 11 符卡A / 12 符卡B / 13 非符2 / 14 终符 后 #include 本文件。
+let gBossDir = GetCurrentScriptDirectory();
+let gShotRed3 = 1;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_BossHud.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let objBoss = -1;
+let gBossHL = true;
+let gBTimeout = false;
+let gBCaptured = false;
+
+// Extra 弹速档（×1.05）
+function XS(let v) { return v * 1.05; }
+
+@Initialize
+{
+    LoadEnemyShotData(gBossDir ~ "../../shots/stage1_shotdata.txt");
+    objBoss = ObjEnemy_Create(OBJ_ENEMY_BOSS);
+    ObjEnemy_Regist(objBoss);
+    ObjPrim_SetTexture(objBoss, gBossDir ~ "../../enemies/hirukari.png");
+    ObjSprite2D_SetSourceRect(objBoss, 0, 0, 64, 64);
+    ObjSprite2D_SetDestCenter(objBoss);
+    ObjMove_SetPosition(objBoss, GetStgFrameWidth() / 2, -40);
+
+    TMoveBoss();
+    if(gPhase == 10) { TPhaseNonSpell1(); }
+    else if(gPhase == 11) { TPhaseSpellA(); }
+    else if(gPhase == 12) { TPhaseSpellB(); }
+    else if(gPhase == 13) { TPhaseNonSpell2(); }
+    else { TPhaseFinal(); }
+    TEnd();
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+}
+
+@MainLoop
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+    ObjEnemy_SetIntersectionCircleToShot(objBoss, bx, by, 24);
+    ObjEnemy_SetIntersectionCircleToPlayer(objBoss, bx, by, 24);
+    yield;
+}
+
+@Finalize
+{
+}
+
+@Event
+{
+    alternative(GetEventType())
+    case(EV_REQUEST_IS_SPELL)
+    {
+        if(gPhase == 11 || gPhase == 12 || gPhase == 14) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_LAST_SPELL)
+    {
+        if(gPhase == 14) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_DURABLE_SPELL)
+    {
+        SetScriptResult(false);
+    }
+    case(EV_TIMEOUT)
+    {
+        gBTimeout = true;
+    }
+    case(EV_GAIN_SPELL)
+    {
+        PlaySeName("se_spell_get");
+        gBCaptured = true;
+    }
+    case(EV_REQUEST_LIFE)
+    {
+        if(gPhase == 10) { SetScriptResult(5400); }
+        else if(gPhase == 11) { SetScriptResult(6300); }
+        else if(gPhase == 12) { SetScriptResult(6300); }
+        else if(gPhase == 13) { SetScriptResult(5400); }
+        else { SetScriptResult(9000); }
+    }
+    case(EV_REQUEST_TIMER)
+    {
+        if(gPhase == 10) { SetScriptResult(25); }
+        else if(gPhase == 11) { SetScriptResult(30); }
+        else if(gPhase == 12) { SetScriptResult(30); }
+        else if(gPhase == 13) { SetScriptResult(25); }
+        else { SetScriptResult(35); }
+    }
+    case(EV_REQUEST_SPELL_SCORE)
+    {
+        SetScriptResult(100000);
+    }
+}
+
+task TMoveBoss
+{
+    ObjMove_SetDestAtFrame(objBoss, GetStgFrameWidth() / 2, 110, 60);
+    loop(60) { yield; }
+    let cx = GetStgFrameWidth() / 2;
+    let dir = 1;
+    loop
+    {
+        if(Obj_IsDeleted(objBoss)) { break; }
+        ObjMove_SetDestAtFrame(objBoss, cx + 80 * dir, 120, 120);
+        dir = -dir;
+        loop(140) { yield; }
+    }
+}
+
+// 延迟追踪：先直飞 delayF 帧，再以 turn 度/帧转向自机（可带生命上限；lifeF<=0 表示无限）
+task THomingShotDelay(let obj, let turn, let delayF, let lifeF)
+{
+    let t = 0;
+    loop
+    {
+        if(Obj_IsDeleted(obj)) { break; }
+        if(lifeF > 0 && t >= lifeF) { Obj_Delete(obj); break; }
+        if(t >= delayF)
+        {
+            let cur = ObjMove_GetAngle(obj);
+            let want = GetAngleToPlayer(obj);
+            let diff = want - cur;
+            while(diff > 180) { diff = diff - 360; }
+            while(diff < -180) { diff = diff + 360; }
+            if(diff > turn) { diff = turn; }
+            if(diff < -turn) { diff = -turn; }
+            ObjMove_SetAngle(obj, cur + diff);
+        }
+        t++;
+        yield;
+    }
+}
+
+// 非符 1：正向 10 发 + 反向 8 发，从熄灭灯罩射出
+task TPhaseNonSpell1
+{
+    loop(60) { yield; }
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        ascent(i in 0..10)
+        {
+            CreateShotA1(x, y, XS(1.6), aim - 40.0 + 80.0 * i / 9.0, gShotRed4, 0);
+        }
+        ascent(i in 0..8)
+        {
+            CreateShotA1(x, y, XS(1.4), 270.0 - 30.0 + 60.0 * i / 7.0, gShotRed4, 0);
+        }
+        loop(40) { yield; }
+    }
+}
+
+// 符卡 A：昼符「灯灭之后」—— 8 灯罩轮射 6 发 / 45f；每 4 轮延迟 30f 爆 8 发
+task TPhaseSpellA
+{
+    loop(60) { yield; }
+    TBossSpellStart("昼符「灯灭之后」", "昼符「灯灭之后」", 30);
+    TBossTaunt("昼灯：「白天也不放过灯哦。」");
+    let w = 0;
+    let pendTimer = -1;
+    let pendX = 0;
+    let pendY = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let bw = ObjMove_GetX(objBoss);
+        let by = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        // 8 灯罩位置：从每轮偏移取 6 个
+        ascent(i in 0..6)
+        {
+            let lamp = (w * 6 + i) % 8;
+            let lx = 70 + lamp * 72;
+            let ly = 70 + (lamp % 2) * 30;
+            CreateShotA1(lx, ly, XS(1.8), 90.0 + (i - 2.5) * 8.0, gShotRed4, 0);
+        }
+        if(w % 4 == 3)
+        {
+            pendTimer = 30;
+            pendX = bw;
+            pendY = by;
+        }
+        w++;
+        let iv = 45;
+        ascent(k in 0..iv)
+        {
+            if(pendTimer >= 0)
+            {
+                pendTimer--;
+                if(pendTimer == 0)
+                {
+                    let nb = 8;
+                    ascent(i in 0..nb)
+                    {
+                        CreateShotA1(pendX, pendY, XS(2.2), i * 360.0 / nb, gShotRed3, 0);
+                    }
+                    pendTimer = -1;
+                }
+            }
+            yield;
+        }
+    }
+}
+
+// 符卡 B：昼符「白日的空街」—— 5 发 / 55f，延迟 40f 转向 2.5°/f
+task TPhaseSpellB
+{
+    loop(60) { yield; }
+    TBossSpellStart("昼符「白日的空街」", "昼符「白日的空街」", 30);
+    TBossTaunt("昼灯：「空街，也挺好看的嘛。」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        ascent(i in 0..5)
+        {
+            let a = aim + (i - 2) * 14.0;
+            let o = CreateShotA1(x, y, XS(1.4), a, gShotRed4, 0);
+            THomingShotDelay(o, 2.5, 40, 280);
+        }
+        loop(55) { yield; }
+    }
+}
+
+// 非符 2：12 发收束，延迟 25f 爆 10 发
+task TPhaseNonSpell2
+{
+    loop(60) { yield; }
+    TBossTaunt("昼灯：「白天还长着呢。」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        ascent(i in 0..12)
+        {
+            CreateShotA1(x, y, XS(1.4), aim - 60.0 + 120.0 * i / 11.0, gShotRed4, 0);
+        }
+        ascent(k in 0..42)
+        {
+            if(k == 25)
+            {
+                ascent(i in 0..10)
+                {
+                    CreateShotA1(x, y, XS(2.4), i * 360.0 / 10.0, gShotRed3, 0);
+                }
+            }
+            yield;
+        }
+    }
+}
+
+// 终符：昼符「熄灭也是灯」—— 20 发消失 30f 重现，循环；收尾 40 发。
+// 用子任务：发 20 发 → 30f 后消除 → 30f 后在原点重现。
+task TVanishingRing(let sx, let sy, let sp, let n)
+{
+    let cnt = n;
+    if(cnt > 24) { cnt = 24; }
+    let arr = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    ascent(i in 0..cnt)
+    {
+        arr[i] = CreateShotA1(sx, sy, sp, i * 360.0 / cnt, gShotRed4, 0);
+    }
+    loop(30) { yield; }
+    ascent(i in 0..cnt)
+    {
+        let o = arr[i];
+        if(!Obj_IsDeleted(o)) { Obj_Delete(o); }
+    }
+    loop(30) { yield; }
+    ascent(i in 0..cnt)
+    {
+        arr[i] = CreateShotA1(sx, sy, sp, i * 360.0 / cnt + 9.0, gShotRed4, 0);
+    }
+}
+
+task TPhaseFinal
+{
+    loop(60) { yield; }
+    TBossSpellStart("昼符「熄灭也是灯」", "昼符「熄灭也是灯」", 35);
+    TBossTaunt("昼灯：「就算熄了，也是灯呀。」");
+    let w = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        TVanishingRing(x, y, XS(2.0), 20);
+        if(w % 2 == 1)
+        {
+            // 收尾 40 发
+            ascent(i in 0..40)
+            {
+                CreateShotA1(x, y, XS(1.8), i * 360.0 / 40.0, gShotRed3, 0);
+            }
+        }
+        w++;
+        loop(50) { yield; }
+    }
+}
+
+task TEnd
+{
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0) { yield; }
+    loop(8) { yield; }
+    PlaySeName("se_boss_break");
+    TStageDropsAndScore();
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+    if(!Obj_IsDeleted(objBoss)) { Obj_Delete(objBoss); }
+    CloseScript(GetOwnScriptID());
+}
+
+// Extra 阶段结束的得分与掉落（设计稿 7.7）：全部为点数；符卡成功 4 点、失败 1 点；
+// 最后阶段击破额外 8 点；阶段击破分每阶段 50,000（超时没有）。
+task TStageDropsAndScore
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+
+    if(gPhase == 10 || gPhase == 13)
+    {
+        if(!gBTimeout)
+        {
+            AddScore(50000);
+            TDropItem("point", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+        }
+        return;
+    }
+
+    if(gBCaptured && !gBTimeout)
+    {
+        AddScore(50000);
+        if(gPhase == 14) { AddScore(1500000); }
+        else { AddScore(1000000); }
+        ascent(i in 0..4) { TDropItem("point", bx, by, 10); }
+        if(gPhase == 14)
+        {
+            ascent(i in 0..8) { TDropItem("point", bx, by, 10); }
+        }
+    }
+    else
+    {
+        PlaySeName("se_spell_fail");
+        if(!gBTimeout) { AddScore(50000); }
+        TDropItem("point", bx, by, 10);
+    }
+}

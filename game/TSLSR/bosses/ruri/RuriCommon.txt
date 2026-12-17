@@ -1,0 +1,491 @@
+// 第三面 Boss 琉璃的公共实现（占位版数值，按设计稿 7.3 的母题搭建）。
+// 包装脚本（TSLSR_Ruri_<Phase>_<Difficulty>.dnh）会先设置：
+//   gDifficulty : 0=Easy 1=Normal 2=Hard 3=Lunatic
+//   gPhase      : 0=非符1 1=符卡1 2=非符2 3=终符
+//   gMidboss    : true 时复用非符1 的弱化版（中 Boss）
+// 之后 #include "./RuriCommon.txt"。
+//
+// 3 面关卡 HP 倍率 = 1.00；符卡夺取基础分 3 面：符卡槽 300,000 / 终符 450,000。
+
+let gRurDir = GetCurrentScriptDirectory();
+let gShotRed3 = 1;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_BossHud.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let objBoss = -1;
+let gBossHL = false;
+let gRurTimeout = false;
+let gRurCaptured = false;
+
+// 3 面关卡 HP 倍率 1.00 + 难度 HP 倍率（E ×0.8 / N ×1.0 / H ×1.1 / L ×1.2）
+function BossHP(let base)
+{
+    let mul = 1.0;
+    if(gDifficulty == 0) { mul = 0.8; }
+    else if(gDifficulty == 2) { mul = 1.1; }
+    else if(gDifficulty == 3) { mul = 1.2; }
+    return trunc(base * 1.00 * mul + 0.999);
+}
+
+function SCount(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.8; }
+    else if(gDifficulty == 3) { s = 1.15; }
+    let r = trunc(n * s + 0.999);
+    if(gMidboss) { r = trunc(r * 0.7 + 0.999); }
+    return r;
+}
+function SInterval(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 1.15; }
+    else if(gDifficulty == 3) { s = 0.9; }
+    let r = trunc(n * s + 0.999);
+    if(gMidboss) { r = trunc(r * 1.2 + 0.999); }
+    if(r < 10) { r = 10; }
+    return r;
+}
+function SSpeed(let v)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.85; }
+    else if(gDifficulty == 3) { s = 1.1; }
+    let r = v * s;
+    if(gMidboss) { r = r * 0.9; }
+    return r;
+}
+
+function FCount(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.6; }
+    else if(gDifficulty == 1) { s = 0.8; }
+    else if(gDifficulty == 3) { s = 1.15; }
+    return trunc(n * s + 0.999);
+}
+function FInterval(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 1.3; }
+    else if(gDifficulty == 1) { s = 1.15; }
+    else if(gDifficulty == 3) { s = 0.9; }
+    return trunc(n * s + 0.999);
+}
+function FSpeed(let v)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.8; }
+    else if(gDifficulty == 1) { s = 0.85; }
+    else if(gDifficulty == 3) { s = 1.1; }
+    return v * s;
+}
+
+@Initialize
+{
+    LoadEnemyShotData(gRurDir ~ "../../shots/stage1_shotdata.txt");
+    gBossHL = gDifficulty >= 2;
+
+    objBoss = ObjEnemy_Create(OBJ_ENEMY_BOSS);
+    ObjEnemy_Regist(objBoss);
+    ObjPrim_SetTexture(objBoss, gRurDir ~ "../../enemies/ruri.png");
+    ObjSprite2D_SetSourceRect(objBoss, 0, 0, 64, 64);
+    ObjSprite2D_SetDestCenter(objBoss);
+    ObjMove_SetPosition(objBoss, GetStgFrameWidth() / 2, -40);
+
+    TMoveBoss();
+    if(gPhase == 0) { TPhaseNonSpell1(); }
+    else if(gPhase == 1) { TPhaseSpell1(); }
+    else if(gPhase == 2) { TPhaseNonSpell2(); }
+    else { TPhaseFinal(); }
+    TEnd();
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+}
+
+@MainLoop
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+    ObjEnemy_SetIntersectionCircleToShot(objBoss, bx, by, 24);
+    ObjEnemy_SetIntersectionCircleToPlayer(objBoss, bx, by, 24);
+    yield;
+}
+
+@Finalize
+{
+}
+
+@Event
+{
+    alternative(GetEventType())
+    case(EV_REQUEST_IS_SPELL)
+    {
+        if(gPhase == 1 || gPhase == 3) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_LAST_SPELL)
+    {
+        if(gPhase == 3) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_DURABLE_SPELL)
+    {
+        SetScriptResult(false);
+    }
+    case(EV_TIMEOUT)
+    {
+        gRurTimeout = true;
+    }
+    case(EV_GAIN_SPELL)
+    {
+        PlaySeName("se_spell_get");
+        gRurCaptured = true;
+    }
+    case(EV_REQUEST_LIFE)
+    {
+        if(gPhase == 0)
+        {
+            if(gMidboss) { SetScriptResult(BossHP(3600)); }
+            else { SetScriptResult(BossHP(4500)); }
+        }
+        else if(gPhase == 1) { SetScriptResult(BossHP(6300)); }
+        else if(gPhase == 2) { SetScriptResult(BossHP(4950)); }
+        else { SetScriptResult(BossHP(8100)); }
+    }
+    case(EV_REQUEST_TIMER)
+    {
+        if(gPhase == 0) { if(gMidboss) { SetScriptResult(20); } else { SetScriptResult(25); } }
+        else if(gPhase == 1) { SetScriptResult(30); }
+        else if(gPhase == 2) { SetScriptResult(25); }
+        else { SetScriptResult(35); }
+    }
+    case(EV_REQUEST_SPELL_SCORE)
+    {
+        SetScriptResult(100000);
+    }
+}
+
+task TMoveBoss
+{
+    ObjMove_SetDestAtFrame(objBoss, GetStgFrameWidth() / 2, 110, 60);
+    loop(60) { yield; }
+    let cx = GetStgFrameWidth() / 2;
+    let dir = 1;
+    loop
+    {
+        if(Obj_IsDeleted(objBoss)) { break; }
+        ObjMove_SetDestAtFrame(objBoss, cx + 80 * dir, 120, 120);
+        dir = -dir;
+        loop(140) { yield; }
+    }
+}
+
+// 玻璃碎片：环发 n 发红4；20f 后左右交替 ±40° 折射；
+// H/L 时每次折射每发分裂 1 慢弹（40 → 1.6），共折射 2 次。
+task TShardBurst(let sx, let sy, let n, let sp)
+{
+    let cnt = n;
+    if(cnt > 24) { cnt = 24; }
+    let arr = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    ascent(i in 0..cnt)
+    {
+        arr[i] = CreateShotA1(sx, sy, sp, i * 360.0 / cnt, gShotRed4, 0);
+    }
+    loop(20) { yield; }
+    ascent(i in 0..cnt)
+    {
+        let o = arr[i];
+        if(!Obj_IsDeleted(o))
+        {
+            let a = ObjMove_GetAngle(o);
+            let x = ObjMove_GetX(o);
+            let y = ObjMove_GetY(o);
+            if(i % 2 == 0) { ObjMove_SetAngle(o, a + 40.0); }
+            else { ObjMove_SetAngle(o, a - 40.0); }
+            if(gBossHL) { CreateShotA1(x, y, 1.6, a + 90.0, gShotRed3, 0); }
+        }
+    }
+    if(gBossHL)
+    {
+        loop(20) { yield; }
+        ascent(i in 0..cnt)
+        {
+            let o = arr[i];
+            if(!Obj_IsDeleted(o))
+            {
+                let a = ObjMove_GetAngle(o);
+                let x = ObjMove_GetX(o);
+                let y = ObjMove_GetY(o);
+                if(i % 2 == 0) { ObjMove_SetAngle(o, a - 40.0); }
+                else { ObjMove_SetAngle(o, a + 40.0); }
+                CreateShotA1(x, y, 1.6, a - 90.0, gShotRed3, 0);
+            }
+        }
+    }
+}
+
+// 非符 1：玻璃碎片
+task TPhaseNonSpell1
+{
+    loop(60) { yield; }
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let n = 10;
+        let iv = 38;
+        let sp = 2.6;
+        if(gBossHL) { n = 14; iv = 30; sp = 3.0; }
+        n = SCount(n);
+        sp = SSpeed(sp);
+        TShardBurst(x, y, n, sp);
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 万花筒单重：一重 12 发，18f 后按 +reflect 折射
+task TFoldBurst(let sx, let sy, let nPerFold, let sp, let baseAngle, let reflect)
+{
+    let cnt = nPerFold;
+    if(cnt > 16) { cnt = 16; }
+    let arr = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    ascent(i in 0..cnt)
+    {
+        arr[i] = CreateShotA1(sx, sy, sp, baseAngle + i * 360.0 / cnt, gShotRed3, 0);
+    }
+    loop(18) { yield; }
+    ascent(i in 0..cnt)
+    {
+        let o = arr[i];
+        if(!Obj_IsDeleted(o))
+        {
+            let a = ObjMove_GetAngle(o);
+            ObjMove_SetAngle(o, a + reflect);
+        }
+    }
+}
+
+// 符卡 1：E/N 玻符「橱窗陈列」 / H/L 玻符「碎玻璃万花筒」
+task TPhaseSpell1
+{
+    loop(60) { yield; }
+    TBossSpellStart("玻符「橱窗陈列」", "玻符「碎玻璃万花筒」", 30);
+    TBossTaunt("琉璃：「要好好看着橱窗哦。」");
+    let wave = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+
+        if(!gBossHL)
+        {
+            // 8×4 网格 / 每 3 轮转 90°（4×8）
+            let trans = (wave / 3) % 2;
+            if(trans == 0)
+            {
+                ascent(r in 0..4)
+                {
+                    ascent(c in 0..8)
+                    {
+                        CreateShotA1(80 + c * 64, -20 - r * 52, SSpeed(1.4), 90, gShotRed5, 0);
+                    }
+                }
+            }
+            else
+            {
+                ascent(c in 0..4)
+                {
+                    ascent(r in 0..8)
+                    {
+                        CreateShotA1(120 + c * 100, -20 - r * 52, SSpeed(1.4), 90, gShotRed5, 0);
+                    }
+                }
+            }
+            wave++;
+            loop(SInterval(60)) { yield; }
+        }
+        else
+        {
+            // 6 重对称 × 每重 12 发，折射逐重 +10°
+            ascent(k in 0..6)
+            {
+                TFoldBurst(x, y, 12, SSpeed(2.8), k * 60.0 + wave * 5.0, 40.0 - 10.0 * k);
+            }
+            wave++;
+            if(wave % 5 == 0)
+            {
+                ascent(i in 0..24)
+                {
+                    CreateShotA1(x, y, SSpeed(3.4), i * 360.0 / 24, gShotRed3, 0);
+                }
+            }
+            loop(SInterval(40)) { yield; }
+        }
+    }
+}
+
+task THomingShot(let obj, let turnRate)
+{
+    let life = 0;
+    loop
+    {
+        if(Obj_IsDeleted(obj)) { break; }
+        if(life > 420) { break; }
+        life++;
+        let cur = ObjMove_GetAngle(obj);
+        let want = GetAngleToPlayer(obj);
+        let diff = want - cur;
+        while(diff > 180) { diff = diff - 360; }
+        while(diff < -180) { diff = diff + 360; }
+        if(diff > turnRate) { diff = turnRate; }
+        if(diff < -turnRate) { diff = -turnRate; }
+        ObjMove_SetAngle(obj, cur + diff);
+        yield;
+    }
+}
+
+// 非符 2：人偶视线（追踪弹）
+task TPhaseNonSpell2
+{
+    loop(60) { yield; }
+    TBossTaunt("琉璃：「陈列还没有结束哦。」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let n = 4;
+        let iv = 50;
+        let sp = 1.8;
+        let turn = 2.5;
+        if(gBossHL) { n = 6; iv = 40; sp = 2.2; turn = 3.0; }
+        n = SCount(n);
+        sp = SSpeed(sp);
+        ascent(i in 0..n)
+        {
+            let o = CreateShotA1(x, y, sp, rand(0, 360), gShotRed4, 0);
+            THomingShot(o, turn);
+        }
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 终符：玻符「永不闭店的橱窗」—— 4 边各 10 发围成方框，安全区 200→80（25s），随后爆 40 发。
+task TPhaseFinal
+{
+    loop(60) { yield; }
+    TBossSpellStart("玻符「永不闭店的橱窗」", "玻符「永不闭店的橱窗」", 35);
+    TBossTaunt("琉璃：「橱窗，永远不闭店。」");
+    let t = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let cyc = t % 1500;
+        let s = 200.0 - cyc * 120.0 / 1500.0;
+        if(s < 80.0) { s = 80.0; }
+        let cx = GetStgFrameWidth() / 2;
+        let cy = GetStgFrameHeight() / 2;
+        let n = FCount(10);
+        ascent(i in 0..n)
+        {
+            let off = -s + 2.0 * s * i / (n - 1);
+            CreateShotA1(cx + off, cy - s, FSpeed(1.6), 90, gShotRed4, 0);
+            CreateShotA1(cx + off, cy + s, FSpeed(1.6), 270, gShotRed4, 0);
+            CreateShotA1(cx - s, cy + off, FSpeed(1.6), 0, gShotRed4, 0);
+            CreateShotA1(cx + s, cy + off, FSpeed(1.6), 180, gShotRed4, 0);
+        }
+        if(t > 0 && cyc == 0)
+        {
+            let nb = FCount(40);
+            ascent(i in 0..nb)
+            {
+                CreateShotA1(cx, cy, FSpeed(3.2), i * 360.0 / nb, gShotRed3, 0);
+            }
+        }
+        ascent(k in 0..FInterval(45)) { t++; yield; }
+    }
+}
+
+task TEnd
+{
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0) { yield; }
+    loop(8) { yield; }
+    PlaySeName("se_boss_break");
+    TStageDropsAndScore();
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+    if(!Obj_IsDeleted(objBoss)) { Obj_Delete(objBoss); }
+    CloseScript(GetOwnScriptID());
+}
+
+function DiffScoreMul()
+{
+    if(gDifficulty == 0) { return 0.5; }
+    if(gDifficulty == 2) { return 1.5; }
+    if(gDifficulty == 3) { return 2.0; }
+    return 1.0;
+}
+
+// 阶段结束的得分与掉落（设计稿 3.5 / 7.0；3 面夺取基础分：符卡槽 300,000 / 终符 450,000）
+task TStageDropsAndScore
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+
+    if(gMidboss)
+    {
+        if(!gRurTimeout)
+        {
+            AddScore(20000);
+            TSLA_AddLifeFrag(1);
+            TDropItem("power", bx, by, 10);
+            TDropItem("power", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+        }
+        return;
+    }
+
+    if(gPhase == 0 || gPhase == 2)
+    {
+        if(!gRurTimeout)
+        {
+            AddScore(50000);
+            TDropItem("point", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+        }
+        return;
+    }
+
+    if(gRurCaptured && !gRurTimeout)
+    {
+        AddScore(50000);
+        if(gPhase == 1) { AddScore(trunc(300000 * DiffScoreMul() + 0.999)); }
+        else { AddScore(trunc(450000 * DiffScoreMul() + 0.999)); }
+        TSLA_AddCounter("spellGet");
+        if(gPhase == 1) { TSLA_AddSpellFrag(1); }
+        TDropItem("power", bx, by, 10);
+        TDropItem("power", bx, by, 10);
+        TDropItem("point", bx, by, 10);
+        TDropItem("point", bx, by, 10);
+        if(gPhase == 3)
+        {
+            ascent(i in 0..4) { TDropItem("power", bx, by, 10); }
+            ascent(i in 0..6) { TDropItem("point", bx, by, 10); }
+            TSLA_AddLifeFrag(1);
+        }
+    }
+    else
+    {
+        PlaySeName("se_spell_fail");
+        if(!gRurTimeout) { AddScore(50000); }
+        TDropItem("point", bx, by, 10);
+    }
+}

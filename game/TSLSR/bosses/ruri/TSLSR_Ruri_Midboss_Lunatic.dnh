@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["非符（中 Boss）"]
+#Text["琉璃 - 中 Boss（非符 1 弱化）"]
+#Image["../../enemies/ruri.png"]
+
+// 由 game/tools/gen_ruri_wrappers.py 生成，请勿手改本文件；改 RuriCommon.txt 或生成脚本。
+let gDifficulty = 3;
+let gPhase = 0;
+let gMidboss = true;
+#include "./RuriCommon.txt"

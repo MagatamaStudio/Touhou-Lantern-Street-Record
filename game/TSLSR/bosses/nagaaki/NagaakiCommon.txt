@@ -1,0 +1,174 @@
+// 第六面 Boss 长明的公共实现（占位版数值，按设计稿 7.6 的母题搭建）。
+// 包装脚本设置 gDifficulty / gPhase / gMidboss 后 #include 本文件。
+let gBossDir = GetCurrentScriptDirectory();
+let gBossTexFile = "nagaaki.png";
+let gStageHPFactor = 1.20;
+let gCapBase1 = 600000;
+let gCapBaseFinal = 900000;
+
+let gShotRed3 = 1;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_BossHud.txt"
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+#include "../BossScaffold.txt"
+
+// 非符 1：灯阵呼吸（逐排亮起）
+task TPhaseNonSpell1
+{
+    loop(60) { yield; }
+    let w = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let n = 8;
+        let iv = 40;
+        let sp = 2.0;
+        if(gBossHL) { n = 10; iv = 30; sp = 2.4; }
+        n = SCount(n);
+        sp = SSpeed(sp);
+        let row = w % 4;
+        ascent(i in 0..n)
+        {
+            CreateShotA1(60 + 520.0 * i / (n - 1), -20 - row * 40, sp, 90, gShotRed4, 0);
+        }
+        if(gBossHL && w % 3 == 2)
+        {
+            let m = SCount(24);
+            ascent(i in 0..m)
+            {
+                CreateShotA1(x, y, SSpeed(2.8), i * 360.0 / m, gShotRed4, 0);
+            }
+        }
+        w++;
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 符卡 1：E/N 街符「灯下浮世」 / H/L 街符「永夜长明街」
+task TPhaseSpell1
+{
+    loop(60) { yield; }
+    TBossSpellStart("街符「灯下浮世」", "街符「永夜长明街」", 30);
+    TBossTaunt("长明：「整条街，都亮着。」");
+    if(!gBossHL)
+    {
+        let w = 0;
+        while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+        {
+            // 每排 10 发（中缝 50 通道）
+            ascent(i in 0..5)
+            {
+                CreateShotA1(40 + i * 50, -20 - (w % 4) * 40, SSpeed(1.8), 90, gShotRed4, 0);
+            }
+            ascent(i in 0..5)
+            {
+                CreateShotA1(350 + i * 50, -20 - (w % 4) * 40, SSpeed(1.8), 90, gShotRed4, 0);
+            }
+            if(w % 4 == 3)
+            {
+                ascent(i in 0..6)
+                {
+                    CreateShotA1(-10, 80 + i * 50, SSpeed(2.2), 0, gShotRed3, 0);
+                    CreateShotA1(650, 80 + i * 50, SSpeed(2.2), 180, gShotRed3, 0);
+                }
+            }
+            w++;
+            loop(SInterval(45)) { yield; }
+        }
+    }
+    else
+    {
+        let t = 0;
+        let w = 0;
+        while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+        {
+            // 透视通道：两侧各 12 发/波，通道 180→90（25s）
+            let half = 90.0 - t * 45.0 / 1500.0;
+            if(half < 45.0) { half = 45.0; }
+            ascent(i in 0..12)
+            {
+                let yy = 240.0 - half + 2.0 * half * i / 11.0;
+                CreateShotA1(-10, yy, SSpeed(2.6), 0, gShotRed4, 0);
+                CreateShotA1(650, yy, SSpeed(2.6), 180, gShotRed4, 0);
+            }
+            w++;
+            if(w % 5 == 0)
+            {
+                let x = ObjMove_GetX(objBoss);
+                let y = ObjMove_GetY(objBoss);
+                ascent(i in 0..16)
+                {
+                    CreateShotA1(x, y, SSpeed(3.0), i * 360.0 / 16, gShotRed4, 0);
+                }
+            }
+            ascent(k in 0..SInterval(35)) { t++; yield; }
+        }
+    }
+}
+
+// 非符 2：巨灯脉动（大弹环 + 影环）
+task TPhaseNonSpell2
+{
+    loop(60) { yield; }
+    TBossTaunt("长明：「这条街，还亮着呢。」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let bigN = 8;
+        let bigSp = 1.6;
+        let darkN = 10;
+        let darkSp = 1.2;
+        let iv = 60;
+        if(gBossHL) { bigN = 12; bigSp = 2.0; darkN = 14; darkSp = 1.6; iv = 30; }
+        bigN = SCount(bigN);
+        darkN = SCount(darkN);
+        bigSp = SSpeed(bigSp);
+        darkSp = SSpeed(darkSp);
+        ascent(i in 0..bigN)
+        {
+            CreateShotA1(x, y, bigSp, i * 360.0 / bigN, gShotWhite8, 0);
+        }
+        ascent(i in 0..darkN)
+        {
+            CreateShotA1(x, y, darkSp, i * 360.0 / darkN + 15.0, gShotRed3, 0);
+        }
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 终符：街符「整座城永远亮着」—— 12×8 灯点逐批点亮；最后 5s 爆 48 发。
+task TPhaseFinal
+{
+    loop(60) { yield; }
+    TBossSpellStart("街符「整座城永远亮着」", "街符「整座城永远亮着」", 35);
+    TBossTaunt("长明：「永夜长明——这是我的街。」");
+    let t = 0;
+    let w = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let row = w % 8;
+        ascent(c in 0..12)
+        {
+            CreateShotA1(70 + c * 45, 40 + row * 45, FSpeed(1.4), 90, gShotRed4, 0);
+        }
+        if(t >= 1800)
+        {
+            let nb = FCount(48);
+            ascent(i in 0..nb)
+            {
+                CreateShotA1(320, 120, FSpeed(3.2), i * 360.0 / nb, gShotRed3, 0);
+            }
+        }
+        w++;
+        ascent(k in 0..FInterval(50)) { t++; yield; }
+    }
+}

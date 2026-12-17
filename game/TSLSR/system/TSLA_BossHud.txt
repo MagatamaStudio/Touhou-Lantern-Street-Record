@@ -1,0 +1,14 @@
+// 符卡开始统一入口（仅限 Boss 脚本引入）：用到了 ObjEnemyBossScene_StartSpell /
+// GetEnemyBossSceneObjectID —— 这些只在 Boss 脚本里有绑定，不能放进 SoundCommon
+// （包脚本/关卡脚本也 include SoundCommon，会报未定义）。
+#include "script/TSLSR/sound/SoundCommon.txt"
+
+function TBossSpellStart(let nEN, let nHL, let secs)
+{
+    ObjEnemyBossScene_StartSpell(GetEnemyBossSceneObjectID());
+    PlaySeName("se_spell_declare");
+    let nm = nEN;
+    if(gBossHL) { nm = nHL; }
+    THudSpell(nm, secs);
+    TBossWarnTimer(secs);
+}

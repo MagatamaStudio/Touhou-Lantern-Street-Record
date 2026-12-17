@@ -1,0 +1,180 @@
+// 第四面 Boss 铅子的公共实现（占位版数值，按设计稿 7.4 的母题搭建）。
+// 包装脚本设置 gDifficulty / gPhase / gMidboss 后 #include 本文件。
+let gBossDir = GetCurrentScriptDirectory();
+let gBossTexFile = "rudko.png";
+let gStageHPFactor = 1.05;
+let gCapBase1 = 360000;
+let gCapBaseFinal = 540000;
+
+let gShotRed3 = 1;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_BossHud.txt"
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+
+#include "../BossScaffold.txt"
+
+// 非符 1：铅字方块网格（E/N 6×5；H/L 8×6 且整体旋转 1.5°/f）
+task TPhaseNonSpell1
+{
+    loop(60) { yield; }
+    let rot = 0.0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let n = 6;
+        let m = 5;
+        let iv = 45;
+        let sp = 2.0;
+        if(gBossHL) { n = 8; m = 6; iv = 35; sp = 2.4; }
+        sp = SSpeed(sp);
+        let aim = GetAngleToPlayer(objBoss);
+        ascent(r in 0..m)
+        {
+            ascent(c in 0..n)
+            {
+                let ox = (c - (n - 1) / 2.0) * 40.0;
+                let oy = (r - (m - 1) / 2.0) * 45.0;
+                let px = x + ox * cos(rot) - oy * sin(rot);
+                let py = y + ox * sin(rot) + oy * cos(rot);
+                CreateShotA1(px, py, sp, aim + (c - n / 2.0) * 4.0, gShotRed5, 0);
+            }
+        }
+        rot = rot + 1.5 * SInterval(iv);
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 符卡 1：E/N 铅符「明日头条」 / H/L 铅符「印刷机失控」
+task TPhaseSpell1
+{
+    loop(60) { yield; }
+    TBossSpellStart("铅符「明日头条」", "铅符「印刷机失控」", 30);
+    TBossTaunt("铅子：「头条要上了！」");
+    let w = 0;
+    if(!gBossHL)
+    {
+        while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+        {
+            let row = w % 4;
+            // 每行 12 发，行内 30px，行间 40px
+            ascent(i in 0..12)
+            {
+                CreateShotA1(155 + i * 30, -20 - row * 40, SSpeed(2.2), 90, gShotRed4, 0);
+            }
+            if(row == 3)
+            {
+                // 每 4 行 3 大弹
+                ascent(i in 0..3)
+                {
+                    CreateShotA1(210 + i * 110, -20 - 3 * 40, SSpeed(1.6), 90, gShotWhite8, 0);
+                }
+            }
+            w++;
+            loop(SInterval(50)) { yield; }
+        }
+    }
+    else
+    {
+        while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+        {
+            let off = 0.0;
+            if(w % 2 == 1) { off = 25.0; }
+            let ang = 90.0 + ((w / 2) % 6) * 10.0;
+            // 10×7 网格
+            ascent(r in 0..7)
+            {
+                ascent(c in 0..10)
+                {
+                    CreateShotA1(65 + c * 50 + off, -20 - r * 40 + off, SSpeed(2.8), ang, gShotRed4, 0);
+                }
+            }
+            if(w % 4 == 3)
+            {
+                // 双滚筒 2 条 16 发
+                ascent(i in 0..16)
+                {
+                    CreateShotA1(180, -20 - i * 50, SSpeed(3.2), 90, gShotRed3, 0);
+                    CreateShotA1(460, -20 - i * 50, SSpeed(3.2), 90, gShotRed3, 0);
+                }
+            }
+            w++;
+            loop(SInterval(30)) { yield; }
+        }
+    }
+}
+
+// 非符 2：油墨滴落（随机雨滴 + 滚筒竖流）
+task TPhaseNonSpell2
+{
+    loop(60) { yield; }
+    TBossTaunt("铅子：「号外第二版，照印不误！」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let n = 8;
+        let iv = 40;
+        let sp = 2.0;
+        let streams = 1;
+        let strSp = 2.4;
+        if(gBossHL) { n = 12; iv = 32; sp = 2.4; streams = 2; strSp = 3.0; }
+        n = SCount(n);
+        sp = SSpeed(sp);
+        strSp = SSpeed(strSp);
+        ascent(i in 0..n)
+        {
+            CreateShotA1(rand(20, 620), -20, sp, 90, gShotRed4, 0);
+        }
+        ascent(i in 0..6)
+        {
+            CreateShotA1(140, -20 - i * 60, strSp, 90, gShotRed4, 0);
+            if(streams == 2) { CreateShotA1(500, -20 - i * 60, strSp, 90, gShotRed4, 0); }
+        }
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 终符：铅符「全城永夜号外」—— 10 行每行 16 发（中缝 30px）→ 底边 16 发翻转 180°（中缝偏 60）
+//       → 爆 36 发，循环。
+task TPhaseFinal
+{
+    loop(60) { yield; }
+    TBossSpellStart("铅符「全城永夜号外」", "铅符「全城永夜号外」", 35);
+    TBossTaunt("铅子：「这版，号外不印别的！」");
+    let w = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let cyc = w % 12;
+        if(cyc < 10)
+        {
+            ascent(i in 0..8)
+            {
+                let off = 15.0 + i * 26.0;
+                CreateShotA1(320 - off, -20 - cyc * 28, FSpeed(1.8), 90, gShotRed4, 0);
+                CreateShotA1(320 + off, -20 - cyc * 28, FSpeed(1.8), 90, gShotRed4, 0);
+            }
+        }
+        else
+        {
+            ascent(i in 0..8)
+            {
+                let off = 30.0 + i * 26.0;
+                CreateShotA1(320 - off, 500, FSpeed(2.8), 270, gShotRed3, 0);
+                CreateShotA1(320 + off, 500, FSpeed(2.8), 270, gShotRed3, 0);
+            }
+            if(cyc == 11)
+            {
+                let nb = FCount(36);
+                ascent(i in 0..nb)
+                {
+                    CreateShotA1(320, 120, FSpeed(3.4), i * 360.0 / nb, gShotRed3, 0);
+                }
+            }
+        }
+        w++;
+        loop(FInterval(25)) { yield; }
+    }
+}

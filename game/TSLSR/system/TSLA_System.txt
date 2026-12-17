@@ -1,0 +1,142 @@
+// TS-LSR 自定义系统脚本（HUD）：替代引擎默认 Default_System 的数字贴图版 HUD
+// 用 #System["script/TSLSR/system/TSLA_System.txt"] 在关卡 wrapper 里指定。
+@Initialize
+{
+    HudFrame();
+    HudPanel();
+    TScore();
+    TGraze();
+    TLife();
+    TSpell();
+    TPower();
+    HudTitle();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+function HudPanel()
+{
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    ObjPrim_SetTexture(obj, GetCurrentScriptDirectory() ~ "../ui/panell.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(obj, 408, 0, 640, 480);
+    Obj_SetRenderPriority(obj, 0.005);
+}
+
+function HudLabel(let y, let txt)
+{
+    let o = ObjText_Create();
+    ObjText_SetText(o, txt);
+    ObjText_SetFontSize(o, 18);
+    ObjText_SetFontBold(o, true);
+    ObjText_SetFontColorTop(o, 226, 196, 130);
+    ObjText_SetFontColorBottom(o, 180, 150, 90);
+    ObjText_SetFontBorderType(o, BORDER_FULL);
+    ObjText_SetFontBorderColor(o, 10, 12, 22);
+    ObjText_SetFontBorderWidth(o, 2);
+    Obj_SetRenderPriority(o, 0.01);
+    ObjRender_SetX(o, 424);
+    ObjRender_SetY(o, y);
+    return o;
+}
+
+function HudTitle()
+{
+    let o = ObjText_Create();
+    ObjText_SetText(o, "東方灯街録");
+    ObjText_SetFontSize(o, 16);
+    ObjText_SetFontBold(o, true);
+    ObjText_SetFontColorTop(o, 226, 196, 130);
+    ObjText_SetFontColorBottom(o, 180, 150, 90);
+    ObjText_SetFontBorderType(o, BORDER_FULL);
+    ObjText_SetFontBorderColor(o, 10, 12, 22);
+    ObjText_SetFontBorderWidth(o, 2);
+    Obj_SetRenderPriority(o, 0.01);
+    ObjRender_SetX(o, 424);
+    ObjRender_SetY(o, 440);
+}
+
+function HudValue(let y)
+{
+    let o = ObjText_Create();
+    ObjText_SetText(o, "0");
+    ObjText_SetFontSize(o, 24);
+    ObjText_SetFontBold(o, true);
+    ObjText_SetFontColorTop(o, 255, 240, 205);
+    ObjText_SetFontColorBottom(o, 220, 180, 100);
+    ObjText_SetFontBorderType(o, BORDER_FULL);
+    ObjText_SetFontBorderColor(o, 10, 12, 22);
+    ObjText_SetFontBorderWidth(o, 2);
+    Obj_SetRenderPriority(o, 0.01);
+    ObjRender_SetX(o, 424);
+    ObjRender_SetY(o, y);
+    return o;
+}
+
+task TScore()
+{
+    let lb = HudLabel(22, "SCORE");
+    let vl = HudValue(52);
+    loop
+    {
+        ObjText_SetText(vl, IntToString(GetScore()));
+        yield;
+    }
+}
+
+task TGraze()
+{
+    let lb = HudLabel(104, "GRAZE");
+    let vl = HudValue(134);
+    loop
+    {
+        ObjText_SetText(vl, IntToString(GetGraze()));
+        yield;
+    }
+}
+
+task TLife()
+{
+    let lb = HudLabel(186, "残机");
+    let vl = HudValue(216);
+    loop
+    {
+        ObjText_SetText(vl, IntToString(GetPlayerLife()));
+        yield;
+    }
+}
+
+task TSpell()
+{
+    let lb = HudLabel(268, "符卡");
+    let vl = HudValue(298);
+    loop
+    {
+        ObjText_SetText(vl, IntToString(GetPlayerSpell()));
+        yield;
+    }
+}
+
+task TPower()
+{
+    let lb = HudLabel(350, "POWER");
+    let vl = HudValue(380);
+    loop
+    {
+        ObjText_SetText(vl, IntToString(GetPlayerPower()));
+        yield;
+    }
+}
+
+// 游戏主窗口边框（沿用引擎自带的 HUD 边框贴图）
+function HudFrame()
+{
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    ObjPrim_SetTexture(obj, GetCurrentScriptDirectory() ~ "../../default_system/img/Default_SystemBackground.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(obj, 0, 0, 640, 480);
+    Obj_SetRenderPriority(obj, 0.002);
+}

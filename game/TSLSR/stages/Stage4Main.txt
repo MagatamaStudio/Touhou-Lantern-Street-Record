@@ -1,0 +1,263 @@
+// 第四面「钟楼 / 报社印刷厂」的公共实现。
+// 由 stages/Stage4_<Difficulty>_<Char>.dnh 设置 gDifficulty / gCharId 后 #include 本文件。
+let gStageDir = GetCurrentScriptDirectory();
+let gStageTitle = "第四面　钟楼 / 报社印刷厂";
+let gStageClue = "明天的头条：全城永夜。";
+let gBossFolder = "rudko";
+let gBossPrefix = "TSLSR_Rudko";
+
+#include "./StageCommon.txt"
+
+gDanmakuBgmNum = 9;
+gBossBgmNum = 10;
+gEnvSe = "se_env_press";
+gEnvFrames = 480;
+gStageBgFile = "stage4_bg.png";
+
+// 铅子战前对话（设计稿 8.3.4）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("铅子", "号外号外！『全城永夜』，明早发行！")) { return; }
+        if(ShowDialogueLine("灵梦", "明天的头条你今天就印？谁批准了？")) { return; }
+        if(ShowDialogueLine("铅子", "新闻不能等。等明天到了，就没人记得要印了。")) { return; }
+        ShowDialogueLine("灵梦", "稿子烧了，重印。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("铅子", "印刷机运转中。请问客人，要印什么？")) { return; }
+        if(ShowDialogueLine("魔理沙", "能印魔法书吗？越厉害越好。")) { return; }
+        if(ShowDialogueLine("铅子", "可以。先印一版『失败集』，看看你会怎么输。")) { return; }
+        ShowDialogueLine("魔理沙", "啧，同行真讨厌。");
+    }
+    else
+    {
+        if(ShowDialogueLine("铅子", "文文新闻的记者？来得正好，校对还没做。")) { return; }
+        if(ShowDialogueLine("文", "同行转载？这条头条我先抢为敬！")) { return; }
+        if(ShowDialogueLine("铅子", "抢稿？先对一对错字吧。")) { return; }
+        ShowDialogueLine("文", "错字先不管——相机先对准你！");
+    }
+}
+
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("铅子", "明早的报纸……头版是空白的。也好，留给明天再写。")) { return; }
+        ShowDialogueLine("灵梦", "别再印假新闻。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("铅子", "失败集……印坏了。重印的稿子，就写你的名字吧。")) { return; }
+        ShowDialogueLine("魔理沙", "我的名字？行啊，魔法书的事改天再谈。");
+    }
+    else
+    {
+        if(ShowDialogueLine("铅子", "老师……头版，让我留到明天写吧。")) { return; }
+        ShowDialogueLine("文", "那我的明天头条，就写『明日未刊』。");
+    }
+}
+
+// 道中 A：0~8 铅字虫×8 上方排阵，8~16 齿轮鼠×2，16~23 铅字虫×10 两侧，
+//         23~30 齿轮鼠×1（B），30~35 铅字虫×12 两行交错。
+task TDanmakuA
+{
+    ascent(i in 0..8)
+    {
+        TEnemyTypebug(80 + i * 68, -20, 0);
+        loop(60) { yield; }
+    }
+    TEnemyGearmouse(180, -30, 0);
+    TEnemyGearmouse(460, -30, 0);
+    loop(480) { yield; }
+    ascent(i in 0..10)
+    {
+        if(i % 2 == 0) { TEnemyTypebug(30, 50 + i * 34, 1); }
+        else { TEnemyTypebug(610, 50 + i * 34, 1); }
+        loop(42) { yield; }
+    }
+    TEnemyGearmouse(320, -30, 1);
+    loop(420) { yield; }
+    ascent(i in 0..12)
+    {
+        TEnemyTypebug(70 + (i % 6) * 100, -20 - (i / 6) * 36, 0);
+        loop(25) { yield; }
+    }
+    loop(300) { yield; }
+}
+
+// 道中 B：0~8 铅字虫×10 上方，8~15 齿轮鼠×2，15~22 铅字虫×14 扇形推进，
+//         22~30 齿轮鼠×1 + 铅字虫×4。
+task TDanmakuB
+{
+    ascent(i in 0..10)
+    {
+        TEnemyTypebug(60 + i * 58, -20, 0);
+        loop(48) { yield; }
+    }
+    TEnemyGearmouse(160, -30, 0);
+    TEnemyGearmouse(480, -30, 0);
+    loop(420) { yield; }
+    ascent(i in 0..14)
+    {
+        TEnemyTypebug(100 + i * 32, -20 - (i % 3) * 30, 2);
+        loop(30) { yield; }
+    }
+    TEnemyGearmouse(320, -30, 1);
+    ascent(i in 0..4)
+    {
+        TEnemyTypebug(120 + i * 130, -20, 0);
+        loop(40) { yield; }
+    }
+    loop(240) { yield; }
+}
+
+// 铅字虫（小怪）：每 45f 朝自机 3-way 朱红方块（r5）。
+// mode 0 竖直下降 / 1 横向穿越 / 2 扇形推进（斜向下降）。
+task TEnemyTypebug(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/typebug.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, sx, 440, 240); }
+    else if(mode == 1)
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 630, sy + 30, 250); }
+        else { ObjMove_SetDestAtFrame(obj, 10, sy + 30, 250); }
+    }
+    else { ObjMove_SetDestAtFrame(obj, sx + (sx - 320) * 0.4, 430, 220); }
+
+    let frame = 0;
+    let fireTimer = 20;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 40 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 380) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                let n = DC(3);
+                ascent(i in 0..n)
+                {
+                    CreateShotA1(x, y, 2.0 * gDNSpeed, aim - 12.0 + 24.0 * i / (n - 1), gShotRed5, 0);
+                }
+                fireTimer = DI(45);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 齿轮鼠（中怪）：mode 0 = 每 25f 4-way 十字（每次顺转 45°）；
+// mode 1 = 每 90f 6-way 金大玉扇 + 每 180f 3×3 方块阵。
+task TEnemyGearmouse(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/gearmouse.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 120, 100);
+
+    let frame = 0;
+    let fireTimer = 25;
+    let gridTimer = 90;
+    let rot = 0.0;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(frame >= 100 && frame < 760 && (frame - 100) % 110 == 0)
+        {
+            let side = ((frame - 100) / 110) % 2;
+            if(side == 0) { ObjMove_SetDestAtFrame(obj, sx - 80, 120, 100); }
+            else { ObjMove_SetDestAtFrame(obj, sx + 80, 120, 100); }
+        }
+        if(frame == 760) { ObjMove_SetDestAtFrame(obj, sx, -70, 120); }
+        if(frame > 760 && y < -40) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    ascent(i in 0..4)
+                    {
+                        CreateShotA1(x, y, 2.0 * gDNSpeed, rot + i * 90.0, gShotWhite3, 0);
+                    }
+                    rot = rot + 45.0;
+                    fireTimer = DI(25);
+                }
+                else
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    let n = DC(6);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.8 * gDNSpeed, aim - 35.0 + 70.0 * i / (n - 1), gShotWhite8, 0);
+                    }
+                    fireTimer = DI(90);
+                }
+            }
+            if(mode == 1)
+            {
+                gridTimer--;
+                if(gridTimer <= 0)
+                {
+                    ascent(r in 0..3)
+                    {
+                        ascent(c in 0..3)
+                        {
+                            CreateShotA1(180 + c * 90 + r * 15, -20 - r * 30, 1.4 * gDNSpeed, 90, gShotRed5, 0);
+                        }
+                    }
+                    gridTimer = DI(180);
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

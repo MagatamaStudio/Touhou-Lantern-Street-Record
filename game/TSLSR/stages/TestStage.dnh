@@ -1,0 +1,41 @@
+#TouhouDanmakufu[Stage]
+#ScriptVersion[3]
+#Title["TSLSR Test Stage"]
+#Text["TSLSR mechanics test stage"]
+#Background["script/default_system/Default_Background_IceMountain.txt"]
+
+// 测试舞台：只播放一个 boss Plural（内部的 Single 是
+// tests/square_spell/TSLSR_TestSquareSpell.dnh）。
+// 正式的 Stage 1 会替换这里。
+
+@Initialize
+{
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+task TStage
+{
+    let dir = GetCurrentScriptDirectory();
+    let pathPlural = dir ~ "../bosses/test/TSLSR_TestPlural.dnh";
+    let idScript = LoadScriptInThread(pathPlural);
+
+    loop(60) { yield; }
+    StartScript(idScript);
+
+    while(!IsCloseScript(idScript) && GetPlayerState() != STATE_END)
+    {
+        yield;
+    }
+
+    loop(240) { yield; }
+    CloseStgScene();
+}

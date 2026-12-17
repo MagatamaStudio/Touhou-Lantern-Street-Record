@@ -1,0 +1,172 @@
+// 第五面 Boss 灯守的公共实现（占位版数值，按设计稿 7.5 的母题搭建）。
+// 包装脚本设置 gDifficulty / gPhase / gMidboss 后 #include 本文件。
+let gBossDir = GetCurrentScriptDirectory();
+let gBossTexFile = "tomori.png";
+let gStageHPFactor = 1.10;
+let gCapBase1 = 450000;
+let gCapBaseFinal = 675000;
+
+let gShotRed3 = 1;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_BossHud.txt"
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+#include "../BossScaffold.txt"
+
+// 非符 1：旧符 + 暗灯
+task TPhaseNonSpell1
+{
+    loop(60) { yield; }
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        let n = 6;
+        let iv = 45;
+        let sp = 1.8;
+        let m = 8;
+        let sp2 = 1.4;
+        if(gBossHL) { n = 9; iv = 38; sp = 2.2; m = 12; sp2 = 1.8; }
+        n = SCount(n);
+        m = SCount(m);
+        sp = SSpeed(sp);
+        sp2 = SSpeed(sp2);
+        ascent(i in 0..n)
+        {
+            CreateShotA1(x, y, sp, aim - 50.0 + 100.0 * i / (n - 1), gShotRed4, 0);
+        }
+        ascent(i in 0..m)
+        {
+            CreateShotA1(x, y, sp2, i * 360.0 / m, gShotCyan3, 0);
+        }
+        if(gBossHL)
+        {
+            ascent(i in 0..2)
+            {
+                let o = CreateShotA1(x, y, SSpeed(1.8), aim + rand(-30, 30), gShotRed3, 0);
+                THomingShot(o, 2.0);
+            }
+        }
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 符卡 1：E/N 旧符「被遗忘的灯」 / H/L 旧符「记忆的残焰」
+task TPhaseSpell1
+{
+    loop(60) { yield; }
+    TBossSpellStart("旧符「被遗忘的灯」", "旧符「记忆的残焰」", 30);
+    TBossTaunt("灯守：「这盏灯……还亮着。」");
+    let wave = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        if(!gBossHL)
+        {
+            // 10 发随机 x，速度 30，55f
+            let n = SCount(10);
+            ascent(i in 0..n)
+            {
+                CreateShotA1(rand(40, 600), -20, SSpeed(1.2), 90, gShotRed4, 0);
+            }
+            loop(SInterval(55)) { yield; }
+        }
+        else
+        {
+            // 8 / 波：左右两侧各 4 发交叉；每 5 波交叉成网
+            let n = SCount(8);
+            ascent(i in 0..4)
+            {
+                CreateShotA1(0, 60 + i * 48, SSpeed(2.0), 20, gShotRed4, 0);
+                CreateShotA1(640, 60 + i * 48, SSpeed(2.0), 160, gShotRed4, 0);
+            }
+            wave++;
+            if(wave % 5 == 0)
+            {
+                let n2 = SCount(8);
+                ascent(i in 0..n2)
+                {
+                    CreateShotA1(60 + i * 74, -20, SSpeed(2.0), 90, gShotRed3, 0);
+                }
+            }
+            loop(SInterval(40)) { yield; }
+        }
+    }
+}
+
+// 非符 2：结界收束
+task TPhaseNonSpell2
+{
+    loop(60) { yield; }
+    TBossTaunt("灯守：「灯……还不想灭。」");
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        let aim = GetAngleToPlayer(objBoss);
+        let n = 12;
+        let iv = 42;
+        let sp = 1.8;
+        if(gBossHL) { n = 16; iv = 34; sp = 2.2; }
+        n = SCount(n);
+        sp = SSpeed(sp);
+        ascent(i in 0..n)
+        {
+            CreateShotA1(x, y, sp, aim - 70.0 + 140.0 * i / (n - 1), gShotRed4, 0);
+        }
+        if(gBossHL)
+        {
+            let m = SCount(6);
+            ascent(i in 0..m)
+            {
+                CreateShotA1(x, y, SSpeed(1.4), i * 360.0 / m, gShotCyan3, 0);
+            }
+        }
+        loop(SInterval(iv)) { yield; }
+    }
+}
+
+// 终符：旧符「最后一盏不灭灯」—— 中心大弹 12 发 / 50f；暗处 6 发 / 30f，每 10s +1。
+task TPhaseFinal
+{
+    loop(60) { yield; }
+    TBossSpellStart("旧符「最后一盏不灭灯」", "旧符「最后一盏不灭灯」", 35);
+    TBossTaunt("灯守：「最后一盏，不会灭。」");
+    let t = 0;
+    let bigTimer = 0;
+    let darkTimer = 0;
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(objBoss);
+        let y = ObjMove_GetY(objBoss);
+        if(bigTimer <= 0)
+        {
+            let n = FCount(12);
+            ascent(i in 0..n)
+            {
+                CreateShotA1(x, y, FSpeed(1.6), i * 360.0 / n, gShotWhite8, 0);
+            }
+            bigTimer = FInterval(50);
+        }
+        if(darkTimer <= 0)
+        {
+            let m = FCount(6 + (t / 600));
+            if(m > 24) { m = 24; }
+            ascent(i in 0..m)
+            {
+                CreateShotA1(rand(40, 600), -20, FSpeed(1.0), 90 + rand(-15, 15), gShotCyan3, 0);
+            }
+            darkTimer = FInterval(30);
+        }
+        bigTimer--;
+        darkTimer--;
+        t++;
+        yield;
+    }
+}

@@ -1,0 +1,23 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Marisa"]
+#Title["雾雨魔理沙"]
+#Text["Extra 用雾雨魔理沙：初始残机 3 / Bomb 2 / 火力 400"]
+#ReplayName["Marisa"]
+#Image["./marisa_select.png"]
+
+// Extra 关用自机（设计稿 3.2：Extra 初始残机 3、Bomb 2、火力 400）。
+let gCharId = 1;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "marisa_shotdata.txt";
+let gSpriteFile = "marisa_test.png";
+let gHitboxFile = "marisa_hitbox.png";
+let gFastSpeed = 4.6;
+let gSlowSpeed = 2.0;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+let gInitLife = 3;
+let gInitBomb = 2;
+let gInitPower = 400;
+
+#include "../TSLSR_PlayerCommon.txt"

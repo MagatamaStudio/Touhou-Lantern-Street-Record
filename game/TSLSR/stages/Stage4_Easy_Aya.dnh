@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Stage]
+#ScriptVersion[3]
+#Title["第四面　钟楼 / 报社印刷厂"]
+#Text["第四面　钟楼 / 报社印刷厂"]
+#Background["script/TSLSR/stages/NoBackground.txt"]
+#System["script/TSLSR/system/TSLA_System.txt"]
+
+// 由 game/tools/gen_stage_wrappers.py 生成，请勿手改本文件。
+let gDifficulty = 0;
+let gCharId = 2;
+#include "./Stage1Main.txt"

@@ -1,0 +1,282 @@
+// 第五面「旧神社 / 地下街」的公共实现。
+// 由 stages/Stage5_<Difficulty>_<Char>.dnh 设置 gDifficulty / gCharId 后 #include 本文件。
+let gStageDir = GetCurrentScriptDirectory();
+let gStageTitle = "第五面　旧神社 / 地下街";
+let gStageClue = "旧神社的灯，一直没灭。";
+let gBossFolder = "tomori";
+let gBossPrefix = "TSLSR_Tomori";
+
+#include "./StageCommon.txt"
+
+gDanmakuBgmNum = 11;
+gBossBgmNum = 12;
+gEnvSe = "se_env_shrine";
+gEnvFrames = 600;
+gStageBgFile = "stage5_bg.png";
+
+// 灯守战前对话（设计稿 8.3.5）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("灯守", "……你身上，有被记住的味道。很久没有客人了。")) { return; }
+        if(ShowDialogueLine("灵梦", "旧神社的灯，是你点的？香火都没了，你还在守什么？")) { return; }
+        if(ShowDialogueLine("灯守", "守一盏灯。守住那些被遗忘的名字。")) { return; }
+        ShowDialogueLine("灵梦", "被遗忘，不代表能被拿去点一条街。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("灯守", "被遗忘的魔法……你也要学吗？")) { return; }
+        if(ShowDialogueLine("魔理沙", "被遗忘的魔法？听起来比新的还厉害。")) { return; }
+        if(ShowDialogueLine("灯守", "我只是不想再被忘记。你能理解吗？")) { return; }
+        ShowDialogueLine("魔理沙", "能啊。所以我才要赢，赢了你就记住我了吧。");
+    }
+    else
+    {
+        if(ShowDialogueLine("灯守", "你是……来记录我的人吗？")) { return; }
+        if(ShowDialogueLine("文", "被遗忘的灯神！这可是能写进书里的大人物！")) { return; }
+        if(ShowDialogueLine("灯守", "书里……会写我的名字吗？")) { return; }
+        ShowDialogueLine("文", "会！标题我都想好了。");
+    }
+}
+
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("灯守", "原来，被记住是这样的感觉……那就，不用再怕忘了吧。")) { return; }
+        ShowDialogueLine("灵梦", "记住就够了。灯，可以灭了。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("灯守", "你赢了。请……记住我的名字。")) { return; }
+        ShowDialogueLine("魔理沙", "记住了。你的魔法，我也记住了。");
+    }
+    else
+    {
+        if(ShowDialogueLine("灯守", "名字……被写下来了。这样，就不算被忘了吧。")) { return; }
+        ShowDialogueLine("文", "登出来啦。放心！");
+    }
+}
+
+// 道中 A：0~8 旧符×6 上方弧线，8~16 暗火×2 左右，16~24 旧符×8 两侧，
+//         24~30 暗火×1（B），30~35 旧符×10 上方。
+task TDanmakuA
+{
+    ascent(i in 0..6)
+    {
+        TEnemyTalisman(90 + i * 90, -20, 0);
+        loop(80) { yield; }
+    }
+    TEnemyDarkfire(120, 500, 0);
+    TEnemyDarkfire(520, 500, 0);
+    loop(480) { yield; }
+    ascent(i in 0..8)
+    {
+        if(i % 2 == 0) { TEnemyTalisman(30, 60 + i * 40, 1); }
+        else { TEnemyTalisman(610, 60 + i * 40, 1); }
+        loop(60) { yield; }
+    }
+    TEnemyDarkfire(320, 500, 1);
+    loop(360) { yield; }
+    ascent(i in 0..10)
+    {
+        TEnemyTalisman(70 + i * 52, -20, 0);
+        loop(30) { yield; }
+    }
+    loop(300) { yield; }
+}
+
+// 道中 B：0~8 旧符×8 上方，8~15 暗火×2，15~23 旧符×10 围绕，
+//         23~30 暗火×1 + 旧符×4。
+task TDanmakuB
+{
+    ascent(i in 0..8)
+    {
+        TEnemyTalisman(70 + i * 70, -20, 0);
+        loop(60) { yield; }
+    }
+    TEnemyDarkfire(140, 500, 0);
+    TEnemyDarkfire(500, 500, 0);
+    loop(420) { yield; }
+    ascent(i in 0..10)
+    {
+        TEnemyTalisman(110 + i * 46, -20 - (i % 2) * 40, 2);
+        loop(48) { yield; }
+    }
+    TEnemyDarkfire(320, 500, 1);
+    ascent(i in 0..4)
+    {
+        TEnemyTalisman(90 + i * 150, -20, 0);
+        loop(45) { yield; }
+    }
+    loop(240) { yield; }
+}
+
+// 旧符（小怪）：每 60f 朝自机 5-way 朱红符札（r4）。
+task TEnemyTalisman(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/talisman.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, sx + 40, 430, 250); }
+    else if(mode == 1)
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 620, sy + 40, 240); }
+        else { ObjMove_SetDestAtFrame(obj, 20, sy + 40, 240); }
+    }
+    else { ObjMove_SetDestAtFrame(obj, 320, 200, 240); }
+
+    let frame = 0;
+    let fireTimer = 20;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 40 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 360) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                let n = DC(5);
+                ascent(i in 0..n)
+                {
+                    CreateShotA1(x, y, 2.0 * gDNSpeed, aim - 25.0 + 50.0 * i / (n - 1), gShotRed4, 0);
+                }
+                fireTimer = DI(60);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 带生命上限的追踪弹（暗火用）：每帧朝自机转向 turn 度，存活 lifeF 帧后消除。
+task THomingShotLife(let obj, let turn, let lifeF)
+{
+    let t = 0;
+    loop
+    {
+        if(Obj_IsDeleted(obj)) { break; }
+        if(t >= lifeF) { Obj_Delete(obj); break; }
+        let cur = ObjMove_GetAngle(obj);
+        let want = GetAngleToPlayer(obj);
+        let diff = want - cur;
+        while(diff > 180) { diff = diff - 360; }
+        while(diff < -180) { diff = diff + 360; }
+        if(diff > turn) { diff = turn; }
+        if(diff < -turn) { diff = -turn; }
+        ObjMove_SetAngle(obj, cur + diff);
+        t++;
+        yield;
+    }
+}
+
+// 暗火（中怪）：mode 0 = 2 发追踪青暗火 + 8-way 环；
+// mode 1 = 2-way 白快弹 + 40f 后追加 10-way 青环。从下方缓缓升起。
+task TEnemyDarkfire(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/darkfire.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 160, 240);
+
+    let frame = 0;
+    let fireTimer = 40;
+    let pendTimer = -1;
+    let pendX = 0;
+    let pendY = 0;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(frame == 700) { ObjMove_SetDestAtFrame(obj, sx, 520, 160); }
+        if(frame > 700 && y > 500) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    ascent(i in 0..2)
+                    {
+                        let o = CreateShotA1(x, y, 1.0 * gDNSpeed, aim - 15.0 + 30.0 * i, gShotCyan3, 0);
+                        THomingShotLife(o, 1.5, 360);
+                    }
+                    let n = DC(8);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.4 * gDNSpeed, i * 360.0 / n, gShotRed3, 0);
+                    }
+                    fireTimer = DI(80);
+                }
+                else
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    CreateShotA1(x, y, 2.4 * gDNSpeed, aim - 8.0, gShotWhite3, 0);
+                    CreateShotA1(x, y, 2.4 * gDNSpeed, aim + 8.0, gShotWhite3, 0);
+                    pendTimer = 40;
+                    pendX = x;
+                    pendY = y;
+                    fireTimer = DI(90);
+                }
+            }
+            if(pendTimer >= 0)
+            {
+                pendTimer--;
+                if(pendTimer == 0)
+                {
+                    let n2 = DC(10);
+                    ascent(i in 0..n2)
+                    {
+                        CreateShotA1(pendX, pendY, 1.6 * gDNSpeed, i * 360.0 / n2, gShotCyan3, 0);
+                    }
+                    pendTimer = -1;
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

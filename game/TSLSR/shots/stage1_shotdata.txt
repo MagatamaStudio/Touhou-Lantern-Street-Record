@@ -1,0 +1,59 @@
+#UserShotData
+
+shot_image = "./stage1_bullet.png"
+
+ShotData{
+    id = 1
+    rect = (0, 0, 16, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 3
+}
+
+ShotData{
+    id = 2
+    rect = (16, 0, 32, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 3
+}
+
+ShotData{
+    id = 3
+    rect = (32, 0, 48, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 5
+}
+
+ShotData{
+    id = 4
+    rect = (48, 0, 72, 24)
+    render = ALPHA
+    alpha = 255
+    collision = 8
+}
+
+ShotData{
+    id = 5
+    rect = (72, 0, 88, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 4
+}
+
+ShotData{
+    id = 6
+    rect = (88, 0, 104, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 3
+}
+
+ShotData{
+    id = 7
+    rect = (104, 0, 120, 16)
+    render = ALPHA
+    alpha = 255
+    collision = 3
+}

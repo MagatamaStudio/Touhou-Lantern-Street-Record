@@ -1,0 +1,277 @@
+// 主线 Boss（4~6 面）共用骨架。
+// 引入前 boss 公共文件必须设置：
+//   gBossDir       = GetCurrentScriptDirectory()
+//   gBossTexFile   = 敌人图文件名（enemies/ 下）
+//   gStageHPFactor = 关卡 HP 倍率（4 面 1.05 / 5 面 1.10 / 6 面 1.20）
+//   gCapBase1      = 符卡 1 夺取基础分
+//   gCapBaseFinal  = 终符夺取基础分
+// 包装脚本设置：gDifficulty / gPhase(0 非符1,1 符卡1,2 非符2,3 终符) / gMidboss。
+// 各 boss 公共文件需实现：TPhaseNonSpell1 / TPhaseSpell1 / TPhaseNonSpell2 / TPhaseFinal。
+
+let objBoss = -1;
+let gBossHL = false;
+let gBTimeout = false;
+let gBCaptured = false;
+
+#include "script/TSLSR/system/TSLA_Items.txt"
+
+// 关卡 HP 倍率 × 难度 HP 倍率（E ×0.8 / N ×1.0 / H ×1.1 / L ×1.2）
+function BossHP(let base)
+{
+    let mul = 1.0;
+    if(gDifficulty == 0) { mul = 0.8; }
+    else if(gDifficulty == 2) { mul = 1.1; }
+    else if(gDifficulty == 3) { mul = 1.2; }
+    return trunc(base * gStageHPFactor * mul + 0.999);
+}
+
+// 非终符阶段的组内缩放（表 1.4）
+function SCount(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.8; }
+    else if(gDifficulty == 3) { s = 1.15; }
+    let r = trunc(n * s + 0.999);
+    if(gMidboss) { r = trunc(r * 0.7 + 0.999); }
+    return r;
+}
+function SInterval(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 1.15; }
+    else if(gDifficulty == 3) { s = 0.9; }
+    let r = trunc(n * s + 0.999);
+    if(gMidboss) { r = trunc(r * 1.2 + 0.999); }
+    if(r < 10) { r = 10; }
+    return r;
+}
+function SSpeed(let v)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.85; }
+    else if(gDifficulty == 3) { s = 1.1; }
+    let r = v * s;
+    if(gMidboss) { r = r * 0.9; }
+    return r;
+}
+
+// 终符专用缩放（表 7.0）
+function FCount(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.6; }
+    else if(gDifficulty == 1) { s = 0.8; }
+    else if(gDifficulty == 3) { s = 1.15; }
+    return trunc(n * s + 0.999);
+}
+function FInterval(let n)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 1.3; }
+    else if(gDifficulty == 1) { s = 1.15; }
+    else if(gDifficulty == 3) { s = 0.9; }
+    return trunc(n * s + 0.999);
+}
+function FSpeed(let v)
+{
+    let s = 1.0;
+    if(gDifficulty == 0) { s = 0.8; }
+    else if(gDifficulty == 1) { s = 0.85; }
+    else if(gDifficulty == 3) { s = 1.1; }
+    return v * s;
+}
+
+@Initialize
+{
+    LoadEnemyShotData(gBossDir ~ "../../shots/stage1_shotdata.txt");
+    gBossHL = gDifficulty >= 2;
+
+    objBoss = ObjEnemy_Create(OBJ_ENEMY_BOSS);
+    ObjEnemy_Regist(objBoss);
+    ObjPrim_SetTexture(objBoss, gBossDir ~ "../../enemies/" ~ gBossTexFile);
+    ObjSprite2D_SetSourceRect(objBoss, 0, 0, 64, 64);
+    ObjSprite2D_SetDestCenter(objBoss);
+    ObjMove_SetPosition(objBoss, GetStgFrameWidth() / 2, -40);
+
+    TMoveBoss();
+    if(gPhase == 0) { TPhaseNonSpell1(); }
+    else if(gPhase == 1) { TPhaseSpell1(); }
+    else if(gPhase == 2) { TPhaseNonSpell2(); }
+    else { TPhaseFinal(); }
+    TEnd();
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+}
+
+@MainLoop
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+    ObjEnemy_SetIntersectionCircleToShot(objBoss, bx, by, 24);
+    ObjEnemy_SetIntersectionCircleToPlayer(objBoss, bx, by, 24);
+    yield;
+}
+
+@Finalize
+{
+}
+
+@Event
+{
+    alternative(GetEventType())
+    case(EV_REQUEST_IS_SPELL)
+    {
+        if(gPhase == 1 || gPhase == 3) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_LAST_SPELL)
+    {
+        if(gPhase == 3) { SetScriptResult(true); }
+        else { SetScriptResult(false); }
+    }
+    case(EV_REQUEST_IS_DURABLE_SPELL)
+    {
+        SetScriptResult(false);
+    }
+    case(EV_TIMEOUT)
+    {
+        gBTimeout = true;
+    }
+    case(EV_GAIN_SPELL)
+    {
+        PlaySeName("se_spell_get");
+        gBCaptured = true;
+    }
+    case(EV_REQUEST_LIFE)
+    {
+        if(gMidboss) { SetScriptResult(BossHP(3600)); }
+        else if(gPhase == 0) { SetScriptResult(BossHP(4500)); }
+        else if(gPhase == 1) { SetScriptResult(BossHP(6300)); }
+        else if(gPhase == 2) { SetScriptResult(BossHP(4950)); }
+        else { SetScriptResult(BossHP(8100)); }
+    }
+    case(EV_REQUEST_TIMER)
+    {
+        if(gMidboss) { SetScriptResult(20); }
+        else if(gPhase == 0) { SetScriptResult(25); }
+        else if(gPhase == 1) { SetScriptResult(30); }
+        else if(gPhase == 2) { SetScriptResult(25); }
+        else { SetScriptResult(35); }
+    }
+    case(EV_REQUEST_SPELL_SCORE)
+    {
+        SetScriptResult(100000);
+    }
+}
+
+task TMoveBoss
+{
+    ObjMove_SetDestAtFrame(objBoss, GetStgFrameWidth() / 2, 110, 60);
+    loop(60) { yield; }
+    let cx = GetStgFrameWidth() / 2;
+    let dir = 1;
+    loop
+    {
+        if(Obj_IsDeleted(objBoss)) { break; }
+        ObjMove_SetDestAtFrame(objBoss, cx + 80 * dir, 120, 120);
+        dir = -dir;
+        loop(140) { yield; }
+    }
+}
+
+task THomingShot(let obj, let turnRate)
+{
+    let life = 0;
+    loop
+    {
+        if(Obj_IsDeleted(obj)) { break; }
+        if(life > 420) { break; }
+        life++;
+        let cur = ObjMove_GetAngle(obj);
+        let want = GetAngleToPlayer(obj);
+        let diff = want - cur;
+        while(diff > 180) { diff = diff - 360; }
+        while(diff < -180) { diff = diff + 360; }
+        if(diff > turnRate) { diff = turnRate; }
+        if(diff < -turnRate) { diff = -turnRate; }
+        ObjMove_SetAngle(obj, cur + diff);
+        yield;
+    }
+}
+
+task TEnd
+{
+    while(!Obj_IsDeleted(objBoss) && ObjEnemy_GetInfo(objBoss, INFO_LIFE) > 0) { yield; }
+    loop(8) { yield; }
+    PlaySeName("se_boss_break");
+    TStageDropsAndScore();
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+    if(!Obj_IsDeleted(objBoss)) { Obj_Delete(objBoss); }
+    CloseScript(GetOwnScriptID());
+}
+
+function DiffScoreMul()
+{
+    if(gDifficulty == 0) { return 0.5; }
+    if(gDifficulty == 2) { return 1.5; }
+    if(gDifficulty == 3) { return 2.0; }
+    return 1.0;
+}
+
+// 阶段结束的得分与掉落（设计稿 3.5 / 7.0）
+task TStageDropsAndScore
+{
+    let bx = ObjMove_GetX(objBoss);
+    let by = ObjMove_GetY(objBoss);
+
+    if(gMidboss)
+    {
+        if(!gBTimeout)
+        {
+            AddScore(20000);
+            TSLA_AddLifeFrag(1);
+            TDropItem("power", bx, by, 10);
+            TDropItem("power", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+        }
+        return;
+    }
+
+    if(gPhase == 0 || gPhase == 2)
+    {
+        if(!gBTimeout)
+        {
+            AddScore(50000);
+            TDropItem("point", bx, by, 10);
+            TDropItem("point", bx, by, 10);
+        }
+        return;
+    }
+
+    if(gBCaptured && !gBTimeout)
+    {
+        AddScore(50000);
+        if(gPhase == 1) { AddScore(trunc(gCapBase1 * DiffScoreMul() + 0.999)); }
+        else { AddScore(trunc(gCapBaseFinal * DiffScoreMul() + 0.999)); }
+        TSLA_AddCounter("spellGet");
+        if(gPhase == 1) { TSLA_AddSpellFrag(1); }
+        TDropItem("power", bx, by, 10);
+        TDropItem("power", bx, by, 10);
+        TDropItem("point", bx, by, 10);
+        TDropItem("point", bx, by, 10);
+        if(gPhase == 3)
+        {
+            ascent(i in 0..4) { TDropItem("power", bx, by, 10); }
+            ascent(i in 0..6) { TDropItem("point", bx, by, 10); }
+            TSLA_AddLifeFrag(1);
+        }
+    }
+    else
+    {
+        PlaySeName("se_spell_fail");
+        if(!gBTimeout) { AddScore(50000); }
+        TDropItem("point", bx, by, 10);
+    }
+}

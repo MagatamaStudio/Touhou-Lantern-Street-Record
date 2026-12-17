@@ -1,0 +1,73 @@
+// TSLSR 持久状态（CommonData 区 + 文件存档）：
+//   extraUnlock : Extra 解锁标记（Normal 以上不用 Continue 通关第 6 面）
+//   lifeFrag    : 残机碎片进度（5 个 → 残机 +1）
+//   sp ellFrag  : 符卡碎片进度（3 个 → Bomb +1）
+// 存储文件：<引擎目录>/script/TSLSR/save_tslsr.dat
+// 注：引擎的 CommonData 管理器是每个脚本各自持有的，所以跨脚本（包脚本 / Boss 脚本）
+//     通过同一个文件交换：读写前先 Load，改完 Save。
+//     本文件由包脚本与各 Boss 公共实现 #include。
+
+function TSLA_StateArea()
+{
+    return "tslsr";
+}
+
+function TSLA_StatePath()
+{
+    return GetModuleDirectory() ~ "script/TSLSR/save_tslsr.dat";
+}
+
+function TSLA_LoadState()
+{
+    let area = TSLA_StateArea();
+    if(!IsCommonDataAreaExists(area)) { CreateCommonDataArea(area); }
+    LoadCommonDataAreaA2(area, TSLA_StatePath());
+    return;
+}
+
+function TSLA_SaveState()
+{
+    let area = TSLA_StateArea();
+    if(!IsCommonDataAreaExists(area)) { CreateCommonDataArea(area); }
+    SaveCommonDataAreaA2(area, TSLA_StatePath());
+    return;
+}
+
+// 读取某项（每次先尝试从文件刷新，避免另一个脚本刚写入的值看不到）
+function TSLA_StateGet(let key, let dval)
+{
+    let area = TSLA_StateArea();
+    if(!IsCommonDataAreaExists(area)) { CreateCommonDataArea(area); }
+    LoadCommonDataAreaA2(area, TSLA_StatePath());
+    return GetAreaCommonData(area, key, dval);
+}
+
+function TSLA_StateSet(let key, let val)
+{
+    TSLA_LoadState();
+    SetAreaCommonData(TSLA_StateArea(), key, val);
+    TSLA_SaveState();
+}
+
+// 计数 +1（如符卡夺取记录 spellGet）
+function TSLA_AddCounter(let key)
+{
+    TSLA_LoadState();
+    let g = GetAreaCommonData(TSLA_StateArea(), key, 0);
+    SetAreaCommonData(TSLA_StateArea(), key, g + 1);
+    TSLA_SaveState();
+}
+
+// 新开局（Game Start）：只清碎片进度，不动 Extra 解锁/其他存档项
+function TSLA_ResetFrags()
+{
+    TSLA_LoadState();
+    SetAreaCommonData(TSLA_StateArea(), "lifeFrag", 0);
+    SetAreaCommonData(TSLA_StateArea(), "spellFrag", 0);
+    SetAreaCommonData(TSLA_StateArea(), "spellGet", 0);
+    TSLA_SaveState();
+}
+
+// 注：TSLA_AddLifeFrag / TSLA_AddSpellFrag 用到了 GetPlayerLife / SetPlayerLife /
+// GetPlayerSpell / SetPlayerSpell —— 这些只在关卡/Boss 脚本（StgStageScript）里有绑定，
+// 包脚本（StgPackageScript）没有，所以它们放在 TSLA_Frags.txt，只能由 Boss 公共实现引入。

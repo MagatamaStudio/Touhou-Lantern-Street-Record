@@ -1,0 +1,272 @@
+// TSLSR 音频公共接口（M-A：占位音频接线）。
+// 所有需要发声的脚本通过 #include "script/TSLSR/sound/SoundCommon.txt" 引入。
+// 文件位置：script/TSLSR/sound/bgm|se|jingle/（由 deploy 脚本随 game/TSLSR 原样复制）。
+// 目前 BGM 为占位 WAV；正式 OGG 到位后改 Tslsr_BgmFile() 的扩展名与 PlayBgmNum() 的循环秒。
+// 占位 BGM：1 小节前奏 + 1 小节循环主体（循环秒 = 每拍 240/BPM 秒的 1 小节）。
+// 注意：函数名不能与引擎保留名冲突（勿用 result / int 等）。
+
+function Tslsr_SoundDir()
+{
+    return GetModuleDirectory() ~ "script/TSLSR/sound/";
+}
+
+function Tslsr_BgmFile(let num)
+{
+    if(num == 1) { return "bgm01.wav"; }
+    if(num == 2) { return "bgm02.wav"; }
+    if(num == 3) { return "bgm03.wav"; }
+    if(num == 4) { return "bgm04.wav"; }
+    if(num == 5) { return "bgm05.wav"; }
+    if(num == 6) { return "bgm06.wav"; }
+    if(num == 7) { return "bgm07.wav"; }
+    if(num == 8) { return "bgm08.wav"; }
+    if(num == 9) { return "bgm09.wav"; }
+    if(num == 10) { return "bgm10.wav"; }
+    if(num == 11) { return "bgm11.wav"; }
+    if(num == 12) { return "bgm12.wav"; }
+    if(num == 13) { return "bgm13.wav"; }
+    if(num == 14) { return "bgm14.wav"; }
+    if(num == 15) { return "bgm15.wav"; }
+    if(num == 16) { return "bgm16.wav"; }
+    if(num == 17) { return "bgm17.wav"; }
+    if(num == 18) { return "bgm18.wav"; }
+    return "";
+}
+
+// 曲目 BPM（与主稿 10.2 一致；占位循环秒用）
+function Tslsr_BgmBpm(let num)
+{
+    if(num == 1) { return 84; }
+    if(num == 2) { return 104; }
+    if(num == 3) { return 132; }
+    if(num == 4) { return 148; }
+    if(num == 5) { return 126; }
+    if(num == 6) { return 156; }
+    if(num == 7) { return 116; }
+    if(num == 8) { return 146; }
+    if(num == 9) { return 136; }
+    if(num == 10) { return 160; }
+    if(num == 11) { return 108; }
+    if(num == 12) { return 142; }
+    if(num == 13) { return 140; }
+    if(num == 14) { return 168; }
+    if(num == 15) { return 118; }
+    if(num == 16) { return 154; }
+    if(num == 17) { return 82; }
+    if(num == 18) { return 102; }
+    return 120;
+}
+
+// 每小节的拍数（3/4 拍曲目 7，其余 4 拍）
+function Tslsr_BgmBeats(let num)
+{
+    if(num == 7) { return 3; }
+    return 4;
+}
+
+// 播放 BGM（num 见曲目表 1~18）。v1 正式版结构：前奏 2 小节 + 循环体 16 小节（17 号为 12 小节）。
+function PlayBgmNum(let num)
+{
+    let f = Tslsr_BgmFile(num);
+    if(f == "") { return; }
+    let bar = 60.0 / Tslsr_BgmBpm(num) * Tslsr_BgmBeats(num);
+    let lb = 32;
+    if(num == 17) { lb = 24; }
+    let p = Tslsr_SoundDir() ~ "bgm/" ~ f;
+    LoadSound(p);
+    PlayBGM(p, bar * 4.0, bar * (4.0 + lb));
+}
+
+function StopBgmNum(let num)
+{
+    let f = Tslsr_BgmFile(num);
+    if(f == "") { return; }
+    StopSound(Tslsr_SoundDir() ~ "bgm/" ~ f);
+}
+
+function PlaySeName(let name)
+{
+    let p = Tslsr_SoundDir() ~ "se/" ~ name ~ ".wav";
+    LoadSound(p);
+    PlaySE(p);
+}
+
+function PlayJingleName(let name)
+{
+    let p = Tslsr_SoundDir() ~ "jingle/" ~ name ~ ".wav";
+    LoadSound(p);
+    PlaySE(p);
+}
+
+// 环境音循环：每 frames 帧播一次指定 SE（任务随舞台脚本关闭而结束）
+task TEnvLoop(let seName, let frames)
+{
+    loop
+    {
+        loop(frames) { yield; }
+        PlaySeName(seName);
+    }
+}
+
+// 符卡名 + 倒计时 HUD（自绘）：顶部显示符卡名与剩余秒数，秒数每秒刷新。
+task THudSpell(let sname, let secs)
+{
+    let bpath = GetModuleDirectory() ~ "script/TSLSR/ui/hudbar.png";
+    let objBar = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBar, 29);
+    ObjPrim_SetTexture(objBar, bpath);
+    ObjSprite2D_SetSourceRect(objBar, 0, 0, 256, 24);
+    ObjSprite2D_SetDestRect(objBar, 0, 4, 640, 32);
+    ObjRender_SetAlpha(objBar, 255);
+
+    let objName = ObjText_Create();
+    ObjText_SetText(objName, sname);
+    ObjText_SetFontSize(objName, 15);
+    ObjText_SetFontBold(objName, true);
+    ObjText_SetFontColorTop(objName, 255, 238, 196);
+    ObjText_SetFontColorBottom(objName, 214, 164, 74);
+    ObjText_SetFontBorderType(objName, BORDER_FULL);
+    ObjText_SetFontBorderColor(objName, 12, 14, 24);
+    ObjText_SetFontBorderWidth(objName, 2);
+    Obj_SetRenderPriorityI(objName, 32);
+    ObjRender_SetX(objName, 200);
+    ObjRender_SetY(objName, 8);
+
+    let objTimer = ObjText_Create();
+    ObjText_SetText(objTimer, "");
+    ObjText_SetFontSize(objTimer, 15);
+    ObjText_SetFontBold(objTimer, true);
+    ObjText_SetFontColorTop(objTimer, 255, 238, 196);
+    ObjText_SetFontColorBottom(objTimer, 214, 164, 74);
+    ObjText_SetFontBorderType(objTimer, BORDER_FULL);
+    ObjText_SetFontBorderColor(objTimer, 12, 14, 24);
+    ObjText_SetFontBorderWidth(objTimer, 2);
+    Obj_SetRenderPriorityI(objTimer, 32);
+    ObjRender_SetX(objTimer, 496);
+    ObjRender_SetY(objTimer, 8);
+
+    let t = 0;
+    let lastRem = -1;
+    while(t < 60 * secs)
+    {
+        let rem = secs - trunc(t / 60);
+        if(rem != lastRem)
+        {
+            ObjText_SetText(objTimer, "TIME  " ~ IntToString(rem) ~ " s");
+            if(rem <= 10)
+            {
+                ObjText_SetFontColorTop(objTimer, 255, 110, 90);
+                ObjText_SetFontColorBottom(objTimer, 220, 70, 50);
+            }
+            else
+            {
+                ObjText_SetFontColorTop(objTimer, 255, 238, 196);
+                ObjText_SetFontColorBottom(objTimer, 214, 164, 74);
+            }
+            lastRem = rem;
+        }
+        t++;
+        yield;
+    }
+    Obj_Delete(objBar);
+    Obj_Delete(objName);
+    Obj_Delete(objTimer);
+}
+
+// Boss 战中台词：底部显示一行约 4 秒后自动消失（不阻塞弹幕）。
+task TBossTaunt(let line)
+{
+    // TBossTauntPanel
+    let objPanel = MakePanel(110, 418, 530, 452, 110);
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, line);
+    ObjText_SetFontSize(obj, 14);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 248, 228);
+    ObjText_SetFontColorBottom(obj, 220, 200, 160);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 33);
+    ObjRender_SetX(obj, 160);
+    ObjRender_SetY(obj, 430);
+    loop(240) { yield; }
+    Obj_Delete(obj);
+    Obj_Delete(objPanel);
+}
+
+// 转场：黑幕淡入（黑 → 画面），约 15 帧
+task TFadeIn()
+{
+    let d = GetModuleDirectory() ~ "script/TSLSR/ui/black.png";
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(obj, 90);
+    ObjPrim_SetTexture(obj, d);
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 8, 8);
+    ObjSprite2D_SetDestRect(obj, 0, 0, 640, 480);
+    let a = 255;
+    while(a > 0)
+    {
+        ObjRender_SetAlpha(obj, a);
+        a = a - 17;
+        yield;
+    }
+    Obj_Delete(obj);
+}
+
+// 符卡最后 10 秒警告：在 StartSpell 之后调用（secs 为该阶段时限秒数）。
+// 等待 (secs - 10) 秒后播一次；若阶段提前结束，脚本关闭时任务随之结束。
+task TBossWarnTimer(let secs)
+{
+    loop(60 + (secs - 10) * 60) { yield; }
+    PlaySeName("se_spell_warn");
+}
+
+// 转场：淡出到黑（画面 → 黑），约 15 帧
+task TFadeOut()
+{
+    let d = GetModuleDirectory() ~ "script/TSLSR/ui/black.png";
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(obj, 92);
+    ObjPrim_SetTexture(obj, d);
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 8, 8);
+    ObjSprite2D_SetDestRect(obj, 0, 0, 640, 480);
+    let a = 0;
+    while(a < 255)
+    {
+        ObjRender_SetAlpha(obj, a);
+        a = a + 17;
+        yield;
+    }
+    ObjRender_SetAlpha(obj, 255);
+    yield;
+    Obj_Delete(obj);
+}
+
+function MakePanel(let x0, let y0, let x1, let y1, let alpha)
+{
+    let d = GetModuleDirectory() ~ "script/TSLSR/ui/panell.png";
+    let obj = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(obj, 21);
+    ObjPrim_SetTexture(obj, d);
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 640, 480);
+    ObjRender_SetBlendType(obj, BLEND_ALPHA);
+    ObjRender_SetAlpha(obj, 235);
+    ObjSprite2D_SetDestRect(obj, x0, y0, x1, y1);
+    return obj;
+}
+
+function CharePortraitFile(let woho)
+{
+    if(woho == "灵梦") { return "chare/reimu.png"; }
+    if(woho == "魔理沙") { return "chare/marisa.png"; }
+    if(woho == "文") { return "chare/aya.png"; }
+    if(woho == "阿灯") { return "chare/akato.png"; }
+    if(woho == "铃野") { return "chare/suzuno.png"; }
+    if(woho == "琉璃") { return "chare/ruri.png"; }
+    if(woho == "铅子") { return "chare/rudko.png"; }
+    if(woho == "灯守") { return "chare/tomori.png"; }
+    if(woho == "长明") { return "chare/nagaaki.png"; }
+    if(woho == "昼灯") { return "chare/hirukari.png"; }
+    return "";
+}

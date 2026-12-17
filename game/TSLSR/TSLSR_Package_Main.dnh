@@ -1,0 +1,1249 @@
+#TouhouDanmakufu[Package]
+#ScriptVersion[3]
+#Title["東方灯街録 ～ The Street That Remembers"]
+#Text["TSLSR test package"]
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_State.txt"
+
+// 东方灯街录 ～ 记得一切的街：包入口。
+// 流程：标题 → 自机选择 → 难度选择 → 第一面 → 结束画面 → 回标题。
+// 自机/难度/关卡脚本按难度与角色名拼出路径（见 CharScriptPath / DiffSuffix）。
+// Extra Start 目前显示为未解锁。
+
+let gDifficulty = 1;   // 0=Easy 1=Normal 2=Hard 3=Lunatic
+let gCharIndex = 0;    // 0=灵梦 1=魔理沙 2=文
+let gExtraMode = false;      // Extra 关进行中
+let gExtraUnlocked = false;  // Extra 解锁（Normal+ 不使用 Continue 通关第 6 面）
+let gContinued = false;      // 本局是否使用过 Continue
+let gTitleFx = false;        // 标题画面光晕演出进行中
+
+@Initialize
+{
+    if(TSLA_StateGet("extraUnlock", 0) > 0.5) { gExtraUnlocked = true; }
+    TTitleScene();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function CreateUIText(let x, let y, let text, let fontSize, let selected)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    if(selected)
+    {
+        ObjText_SetFontColorTop(obj, 255, 214, 128);
+        ObjText_SetFontColorBottom(obj, 214, 154, 58);
+        ObjRender_SetBlendType(obj, BLEND_ADD_RGB);
+    }
+    else
+    {
+        ObjText_SetFontColorTop(obj, 244, 240, 228);
+        ObjText_SetFontColorBottom(obj, 178, 174, 162);
+    }
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+function CharScriptPath(let index)
+{
+    if(index == 0) { return "players/TSLSR_Reimu/TSLSR_Reimu.dnh"; }
+    if(index == 1) { return "players/TSLSR_Marisa/TSLSR_Marisa.dnh"; }
+    return "players/TSLSR_Aya/TSLSR_Aya.dnh";
+}
+
+function CharScriptPathExtra(let index)
+{
+    if(index == 0) { return "players/TSLSR_Reimu/TSLSR_ReimuExtra.dnh"; }
+    if(index == 1) { return "players/TSLSR_Marisa/TSLSR_MarisaExtra.dnh"; }
+    return "players/TSLSR_Aya/TSLSR_AyaExtra.dnh";
+}
+
+function PlayerScriptPath(let chr, let extra)
+{
+    if(extra) { return CharScriptPathExtra(chr); }
+    return CharScriptPath(chr);
+}
+
+function CharSuffix(let index)
+{
+    if(index == 0) { return "Reimu"; }
+    if(index == 1) { return "Marisa"; }
+    return "Aya";
+}
+
+function StageScriptPath(let stage, let dif, let chr)
+{
+    if(stage == 0) { return "stages/StageExtra_" ~ CharSuffix(chr) ~ ".dnh"; }
+    return "stages/Stage" ~ IntToString(stage) ~ "_" ~ DiffSuffix(dif) ~ "_" ~ CharSuffix(chr) ~ ".dnh";
+}
+
+function StageTitle(let stage)
+{
+    if(stage == 0) { return "Extra　白天空街 / 电车"; }
+    if(stage == 1) { return "第一面　城郊煤气灯街"; }
+    if(stage == 2) { return "第二面　电车轨道 / 站台"; }
+    if(stage == 3) { return "第三面　百货店 / 咖啡馆"; }
+    if(stage == 4) { return "第四面　钟楼 / 报社印刷厂"; }
+    if(stage == 5) { return "第五面　旧神社 / 地下街"; }
+    return "第六面　「不该存在的街」";
+}
+
+function StageClue(let stage)
+{
+    if(stage == 0) { return "天亮以后，灯还亮着吗？"; }
+    if(stage == 1) { return "灯，自己亮了。"; }
+    if(stage == 2) { return "时刻表，多了一班不存在的车。"; }
+    if(stage == 3) { return "拆掉的百货店，橱窗又亮了。"; }
+    if(stage == 4) { return "明天的头条：全城永夜。"; }
+    if(stage == 5) { return "旧神社的灯，一直没灭。"; }
+    return "街的尽头，有一盏谁也不记得的灯。";
+}
+
+function CharSelectImage(let index)
+{
+    if(index == 0) { return "players/TSLSR_Reimu/reimu_select.png"; }
+    if(index == 1) { return "players/TSLSR_Marisa/marisa_select.png"; }
+    return "players/TSLSR_Aya/aya_select.png";
+}
+
+function CharName(let index)
+{
+    if(index == 0) { return "博丽灵梦"; }
+    if(index == 1) { return "雾雨魔理沙"; }
+    return "射命丸文";
+}
+
+function CharTag(let index)
+{
+    if(index == 0) { return "稳、追踪、立回"; }
+    if(index == 1) { return "高火力、窄范围"; }
+    return "高机动、覆盖广";
+}
+
+function CharDesc(let index)
+{
+    if(index == 0) { return "追踪符札 / 阴阳玉　移速 4.2 / 1.9　Bomb 灵符「梦想封印」"; }
+    if(index == 1) { return "星弹 / 侧激光　移速 4.6 / 2.0　Bomb 恋符「Master Spark」"; }
+    return "风刃 / 纸片　移速 5.0 / 2.2　Bomb 风符「天狗道」";
+}
+
+function DiffName(let index)
+{
+    if(index == 0) { return "Easy"; }
+    if(index == 1) { return "Normal"; }
+    if(index == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+function DiffDesc(let index)
+{
+    if(index == 0) { return "看得清的弹幕"; }
+    if(index == 1) { return "标准"; }
+    if(index == 2) { return "密集"; }
+    return "极限";
+}
+
+function DiffSuffix(let index)
+{
+    if(index == 0) { return "Easy"; }
+    if(index == 1) { return "Normal"; }
+    if(index == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+// 标题菜单：返回 0=Game Start，1=Extra Start（未解锁，留在标题），2=Quit
+// 标题画面光晕演出（两枚暖色光晕缓慢浮动/呼吸）；离开标题时由 gTitleFx=false 结束并自删
+task TTitleGlow(let dir)
+{
+    let gpath = dir ~ "ui/glow.png";
+    let g1 = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(g1, 22);
+    ObjPrim_SetTexture(g1, gpath);
+    ObjSprite2D_SetSourceRect(g1, 0, 0, 48, 48);
+    ObjSprite2D_SetDestRect(g1, 0, 0, 120, 120);
+    let g2 = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(g2, 22);
+    ObjPrim_SetTexture(g2, gpath);
+    ObjSprite2D_SetSourceRect(g2, 0, 0, 48, 48);
+    ObjSprite2D_SetDestRect(g2, 0, 0, 84, 84);
+    let t = 0;
+    while(gTitleFx)
+    {
+        ObjRender_SetAlpha(g1, 80 + 44 * sin(t * 1.8));
+        ObjRender_SetPosition(g1, 430 + 16 * cos(t * 0.9), 150 + 10 * sin(t * 1.3), 1);
+        ObjRender_SetAlpha(g2, 60 + 36 * sin(t * 2.4 + 90.0));
+        ObjRender_SetPosition(g2, 120 + 12 * cos(t * 1.1 + 40.0), 390 + 6 * sin(t * 1.6), 1);
+        t++;
+        yield;
+    }
+    Obj_Delete(g1);
+    Obj_Delete(g2);
+}
+
+function ShowTitleMenu(let dir)
+{
+    TFadeOut();
+    gTitleFx = true;
+    TTitleGlow(dir);
+    StopBgmNum(2);
+    PlayBgmNum(1);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+
+    let objTitle = CreateUIText(48, 48, "東方灯街録", 52, false);
+    let objSubtitle = CreateUIText(54, 118, "～ The Street That Remembers", 19, false);
+    let objTagline = CreateUIText(54, 152, "A Touhou-style danmaku game in the Taisho era", 13, false);
+
+    let menuX = 68;
+    let menuY = 272;
+    let objGame = CreateUIText(menuX, menuY, "Game Start", 24, false);
+    let objGameS = CreateUIText(menuX, menuY, "Game Start", 24, true);
+    let extraLabel = "Extra Start";
+    if(!gExtraUnlocked) { extraLabel = "Extra Start (locked)"; }
+    let objExtra = CreateUIText(menuX, menuY + 34, extraLabel, 24, false);
+    let objExtraS = CreateUIText(menuX, menuY + 34, extraLabel, 24, true);
+    let objReplay = CreateUIText(menuX, menuY + 68, "Replay", 24, false);
+    let objReplayS = CreateUIText(menuX, menuY + 68, "Replay", 24, true);
+    let objOptions = CreateUIText(menuX, menuY + 102, "Options", 24, false);
+    let objOptionsS = CreateUIText(menuX, menuY + 102, "Options", 24, true);
+    let objQuit = CreateUIText(menuX, menuY + 136, "Quit", 24, false);
+    let objQuitS = CreateUIText(menuX, menuY + 136, "Quit", 24, true);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 21);
+    ObjPrim_SetTexture(objHilite, dir ~ "ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+
+    let objHint = CreateUIText(54, 444, "Z: Confirm    Arrows: Select", 12, false);
+    let objVersion = CreateUIText(492, 456, "TS-LSR test build", 11, false);
+    TFadeIn();
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+
+    let selected = 0;
+    let resv = 0;
+    let done = false;
+    while(!done)
+    {
+        Obj_SetVisible(objGameS, selected == 0);
+        Obj_SetVisible(objExtraS, selected == 1);
+        Obj_SetVisible(objReplayS, selected == 2);
+        Obj_SetVisible(objOptionsS, selected == 3);
+        Obj_SetVisible(objQuitS, selected == 4);
+        ObjSprite2D_SetDestRect(objHilite, 54, menuY + selected * 34 - 6, 314, menuY + selected * 34 + 26);
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH)
+        {
+            PlaySeName("se_menu_ok");
+            if(selected == 0) { resv = 0; done = true; }
+            else if(selected == 1)
+            {
+                if(gExtraUnlocked) { resv = 1; }
+                else { resv = 9; }
+                done = true;
+            }
+            else { resv = selected; done = true; }
+        }
+        if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH)
+        {
+            PlaySeName("se_menu_move");
+            selected++;
+            if(selected > 4) { selected = 0; }
+        }
+        else if(GetVirtualKeyState(VK_UP) == KEY_PUSH)
+        {
+            PlaySeName("se_menu_move");
+            selected--;
+            if(selected < 0) { selected = 4; }
+        }
+        yield;
+    }
+
+    Obj_Delete(objBg);
+    Obj_Delete(objTitle);
+    Obj_Delete(objSubtitle);
+    Obj_Delete(objTagline);
+    Obj_Delete(objGame);
+    Obj_Delete(objGameS);
+    Obj_Delete(objExtra);
+    Obj_Delete(objExtraS);
+    Obj_Delete(objReplay);
+    Obj_Delete(objReplayS);
+    Obj_Delete(objOptions);
+    Obj_Delete(objOptionsS);
+    Obj_Delete(objQuit);
+    Obj_Delete(objQuitS);
+    Obj_Delete(objHint);
+    Obj_Delete(objVersion);
+    Obj_Delete(objHilite);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    gTitleFx = false;
+    return resv;
+}
+
+// 自机选择：返回 0..2，取消返回 -1
+function SelectCharacter(let dir)
+{
+    TFadeOut();
+    StopBgmNum(1);
+    PlayBgmNum(2);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+
+    let objHeading = CreateUIText(48, 44, "选择自机", 34, false);
+
+    let objImg0 = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objImg0, 25);
+    ObjPrim_SetTexture(objImg0, dir ~ CharSelectImage(0));
+    ObjSprite2D_SetSourceRect(objImg0, 0, 0, 256, 256);
+    ObjSprite2D_SetDestRect(objImg0, 340, 110, 596, 366);
+    let objImg1 = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objImg1, 25);
+    ObjPrim_SetTexture(objImg1, dir ~ CharSelectImage(1));
+    ObjSprite2D_SetSourceRect(objImg1, 0, 0, 256, 256);
+    ObjSprite2D_SetDestRect(objImg1, 340, 110, 596, 366);
+    let objImg2 = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objImg2, 25);
+    ObjPrim_SetTexture(objImg2, dir ~ CharSelectImage(2));
+    ObjSprite2D_SetSourceRect(objImg2, 0, 0, 256, 256);
+    ObjSprite2D_SetDestRect(objImg2, 340, 110, 596, 366);
+
+    let objName0 = CreateUIText(70, 140, CharName(0), 26, false);
+    let objName0S = CreateUIText(70, 140, CharName(0), 26, true);
+    let objName1 = CreateUIText(70, 190, CharName(1), 26, false);
+    let objName1S = CreateUIText(70, 190, CharName(1), 26, true);
+    let objName2 = CreateUIText(70, 240, CharName(2), 26, false);
+    let objName2S = CreateUIText(70, 240, CharName(2), 26, true);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 22);
+    ObjPrim_SetTexture(objHilite, dir ~ "ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+
+    let objTag = CreateUIText(70, 320, "", 16, false);
+    let objDesc = CreateUIText(70, 352, "", 13, false);
+    let objHint = CreateUIText(54, 444, "Z: Confirm    X: Back    Arrows: Select", 12, false);
+    TFadeIn();
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+
+    let selected = 0;
+    let lastSel = -1;
+    let resv = 0;
+    let done = false;
+    while(!done)
+    {
+        if(selected != lastSel)
+        {
+            lastSel = selected;
+            Obj_SetVisible(objImg0, selected == 0);
+            Obj_SetVisible(objImg1, selected == 1);
+            Obj_SetVisible(objImg2, selected == 2);
+            ObjSprite2D_SetDestRect(objHilite, 56, 140 + selected * 50 - 4, 316, 140 + selected * 50 + 28);
+            ObjText_SetText(objTag, CharTag(selected));
+            ObjText_SetText(objDesc, CharDesc(selected));
+        }
+        Obj_SetVisible(objName0S, selected == 0);
+        Obj_SetVisible(objName1S, selected == 1);
+        Obj_SetVisible(objName2S, selected == 2);
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { resv = selected; done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { resv = -1; done = true; }
+        else if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH)
+        {
+            selected++;
+            if(selected > 2) { selected = 0; }
+        }
+        else if(GetVirtualKeyState(VK_UP) == KEY_PUSH)
+        {
+            PlaySeName("se_menu_move");
+            selected--;
+            if(selected < 0) { selected = 2; }
+        }
+        yield;
+    }
+
+    Obj_Delete(objBg);
+    Obj_Delete(objHeading);
+    Obj_Delete(objImg0);
+    Obj_Delete(objImg1);
+    Obj_Delete(objImg2);
+    Obj_Delete(objName0);
+    Obj_Delete(objName0S);
+    Obj_Delete(objName1);
+    Obj_Delete(objName1S);
+    Obj_Delete(objName2);
+    Obj_Delete(objName2S);
+    Obj_Delete(objHilite);
+    Obj_Delete(objTag);
+    Obj_Delete(objDesc);
+    Obj_Delete(objHint);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    return resv;
+}
+
+// 难度选择：返回 0..3，取消返回 -1
+function SelectDifficulty(let dir)
+{
+    TFadeOut();
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+
+    let objHeading = CreateUIText(48, 44, "选择难度", 34, false);
+
+    let objName0 = CreateUIText(80, 150, DiffName(0), 30, false);
+    let objName0S = CreateUIText(80, 150, DiffName(0), 30, true);
+    let objName1 = CreateUIText(80, 205, DiffName(1), 30, false);
+    let objName1S = CreateUIText(80, 205, DiffName(1), 30, true);
+    let objName2 = CreateUIText(80, 260, DiffName(2), 30, false);
+    let objName2S = CreateUIText(80, 260, DiffName(2), 30, true);
+    let objName3 = CreateUIText(80, 315, DiffName(3), 30, false);
+    let objName3S = CreateUIText(80, 315, DiffName(3), 30, true);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 22);
+    ObjPrim_SetTexture(objHilite, dir ~ "ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+
+    let objDesc = CreateUIText(300, 230, "", 16, false);
+    let objHint = CreateUIText(54, 444, "Z: Confirm    X: Back    Arrows: Select", 12, false);
+    TFadeIn();
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+
+    let selected = 0;
+    let lastSel = -1;
+    let resv = 0;
+    let done = false;
+    while(!done)
+    {
+        if(selected != lastSel)
+        {
+            lastSel = selected;
+            ObjText_SetText(objDesc, DiffDesc(selected));
+        }
+        Obj_SetVisible(objName0S, selected == 0);
+        Obj_SetVisible(objName1S, selected == 1);
+        Obj_SetVisible(objName2S, selected == 2);
+        Obj_SetVisible(objName3S, selected == 3);
+        ObjSprite2D_SetDestRect(objHilite, 66, 150 + selected * 55 - 4, 326, 150 + selected * 55 + 32);
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { resv = selected; done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { resv = -1; done = true; }
+        else if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH)
+        {
+            selected++;
+            if(selected > 3) { selected = 0; }
+        }
+        else if(GetVirtualKeyState(VK_UP) == KEY_PUSH)
+        {
+            PlaySeName("se_menu_move");
+            selected--;
+            if(selected < 0) { selected = 3; }
+        }
+        yield;
+    }
+
+    Obj_Delete(objBg);
+    Obj_Delete(objHeading);
+    Obj_Delete(objName0);
+    Obj_Delete(objName0S);
+    Obj_Delete(objName1);
+    Obj_Delete(objName1S);
+    Obj_Delete(objName2);
+    Obj_Delete(objName2S);
+    Obj_Delete(objName3);
+    Obj_Delete(objName3S);
+    Obj_Delete(objHilite);
+    Obj_Delete(objDesc);
+    Obj_Delete(objHint);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    return resv;
+}
+
+function RunPauseScene()
+{
+    PlaySeName("se_pause");
+    let objPanel = MakePanel(196, 100, 444, 300, 150);
+    PauseStageScene(true);
+
+    let objHeading = CreateUIText(288, 122, "暂停", 32, false);
+    let objResume = CreateUIText(276, 202, "Resume", 22, false);
+    let objResumeS = CreateUIText(276, 202, "Resume", 22, true);
+    let objTitle = CreateUIText(236, 242, "Return to Title", 22, false);
+    let objTitleS = CreateUIText(236, 242, "Return to Title", 22, true);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 22);
+    ObjPrim_SetTexture(objHilite, GetModuleDirectory() ~ "script/TSLSR/ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+    let objConfirm = CreateUIText(196, 314, "Return to Title?  Z: Yes   X: No", 16, false);
+    let objHint = CreateUIText(54, 444, "Z: Confirm    Arrows: Select", 12, false);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+
+    let selected = 0;
+    let confirming = false;
+    let resv = 0;
+    let done = false;
+    while(!done)
+    {
+        Obj_SetVisible(objResumeS, selected == 0 && !confirming);
+        Obj_SetVisible(objTitleS, selected == 1 && !confirming);
+        Obj_SetVisible(objConfirm, confirming);
+        if(!confirming) { ObjSprite2D_SetDestRect(objHilite, 222, 200 + selected * 40 - 4, 418, 200 + selected * 40 + 28); }
+
+        if(confirming)
+        {
+            if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { resv = 1; done = true; }
+            else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { confirming = false; }
+        }
+        else
+        {
+            if(GetVirtualKeyState(VK_OK) == KEY_PUSH)
+            {
+                if(selected == 0) { resv = 0; done = true; }
+                else { confirming = true; }
+            }
+            else if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH) { selected = 1 - selected; }
+            else if(GetVirtualKeyState(VK_UP) == KEY_PUSH) { selected = 1 - selected; }
+        }
+        yield;
+    }
+
+    Obj_Delete(objHeading);
+    Obj_Delete(objResume);
+    Obj_Delete(objResumeS);
+    Obj_Delete(objTitle);
+    Obj_Delete(objTitleS);
+    Obj_Delete(objConfirm);
+    Obj_Delete(objHilite);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    PauseStageScene(false);
+    return resv;
+}
+
+function ShowStageClear(let stage)
+{
+    TFadeOut();
+    let objPanel = MakePanel(170, 84, 470, 424, 130);
+    PlayJingleName("j_clear");
+    let objHeading = CreateUIText(196, 96, "Stage Clear", 44, false);
+    let objCont = CreateUIText(474, 110, " ", 14, false);
+    if(gContinued) { ObjText_SetText(objCont, "Continued"); }
+    let objLine = CreateUIText(218, 170, StageTitle(stage), 22, false);
+    let objDiv = CreateUIText(186, 204, "——————— End ———", 12, false);
+    let objScore = CreateUIText(232, 232, "SCORE    " ~ IntToString(GetScore()), 20, false);
+    let objGraze = CreateUIText(232, 268, "GRAZE    " ~ IntToString(GetGraze()), 20, false);
+    let objTime = CreateUIText(232, 304, "TIME     " ~ IntToString(trunc(GetStageTimeF() / 60)) ~ " s", 20, false);
+    let objFrag = CreateUIText(232, 342, "残机碎片 " ~ IntToString(TSLA_StateGet("lifeFrag", 0)) ~ " / 5    符卡碎片 " ~ IntToString(TSLA_StateGet("spellFrag", 0)) ~ " / 3", 16, false);
+    let objSpell = CreateUIText(232, 372, "符卡夺取  " ~ IntToString(TSLA_StateGet("spellGet", 0)), 16, false);
+    let objLine2 = CreateUIText(232, 406, StageClue(stage), 18, false);
+    let objHint = CreateUIText(238, 444, "Z: Return to Title", 14, false);
+    TFadeIn();
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let t = 0;
+    while(t < 600)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { t = 9999; }
+        t++;
+        yield;
+    }
+    Obj_Delete(objHeading);
+    Obj_Delete(objCont);
+    Obj_Delete(objLine);
+    Obj_Delete(objPanel);
+    Obj_Delete(objScore);
+    Obj_Delete(objDiv);
+    Obj_Delete(objGraze);
+    Obj_Delete(objTime);
+    Obj_Delete(objFrag);
+    Obj_Delete(objSpell);
+    Obj_Delete(objLine2);
+    Obj_Delete(objHint);
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+}
+
+// Game Over 画面：返回 true = Continue（重开本关），false = 回标题
+function ShowGameOver(let allowContinue)
+{
+    TFadeOut();
+    let objPanel = MakePanel(190, 118, 450, 322, 140);
+    PlayJingleName("j_gameover");
+    TFadeIn();
+    let objHeading = CreateUIText(220, 140, "Game Over", 40, false);
+    let objSub = CreateUIText(244, 192, "—— 残机耗尽了 ——", 15, false);
+    let objCont = CreateUIText(284, 240, "Continue", 24, false);
+    let objContS = CreateUIText(284, 240, "Continue", 24, true);
+    let objTitle = CreateUIText(284, 280, "Return to Title", 24, false);
+    let objTitleS = CreateUIText(284, 280, "Return to Title", 24, true);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 22);
+    ObjPrim_SetTexture(objHilite, GetModuleDirectory() ~ "script/TSLSR/ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+    let objHint = CreateUIText(54, 444, "Z: Confirm    Arrows: Select", 12, false);
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let selected = 0;
+    if(!allowContinue) { selected = 1; }
+    let resv = 0;
+    let done = false;
+    while(!done)
+    {
+        Obj_SetVisible(objCont, allowContinue);
+        Obj_SetVisible(objContS, selected == 0);
+        Obj_SetVisible(objTitleS, selected == 1);
+        ObjSprite2D_SetDestRect(objHilite, 268, 236 + selected * 40 - 4, 488, 236 + selected * 40 + 28);
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { resv = selected; done = true; }
+        else if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH) { if(allowContinue) { selected = 1 - selected; } }
+        else if(GetVirtualKeyState(VK_UP) == KEY_PUSH) { if(allowContinue) { selected = 1 - selected; } }
+        yield;
+    }
+    Obj_Delete(objHeading);
+    Obj_Delete(objCont);
+    Obj_Delete(objContS);
+    Obj_Delete(objPanel);
+    Obj_Delete(objSub);
+    Obj_Delete(objTitle);
+    Obj_Delete(objTitleS);
+    Obj_Delete(objHilite);
+    Obj_Delete(objHint);
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    return resv == 0;
+}
+
+function StopStageBgm(let stage)
+{
+    if(stage == 0) { StopBgmNum(15); StopBgmNum(16); }
+    else { StopBgmNum(3 + (stage - 1) * 2); StopBgmNum(4 + (stage - 1) * 2); }
+}
+
+// 进行一关：启动 Stage 场景，处理暂停/Game Over/Stage Clear。
+// 返回 1 = 通关（Stage Clear 后回），0 = 回标题/Game Over 后回标题。
+function PlayStage(let dir, let stage)
+{
+    TFadeOut();
+    StopBgmNum(1);
+    StopBgmNum(2);
+    InitializeStageScene();
+    SetStageIndex(StageIdxCode(stage));
+    SetStageMainScript(dir ~ StageScriptPath(stage, gDifficulty, gCharIndex));
+    SetStagePlayerScript(dir ~ PlayerScriptPath(gCharIndex, gExtraMode));
+    StartStageScene();
+    TFadeIn();
+
+    let running = true;
+    let cleared = false;
+    while(running)
+    {
+        if(GetVirtualKeyState(VK_PAUSE) == KEY_PUSH)
+        {
+            let resPause = RunPauseScene();
+            if(resPause == 1)
+            {
+                TerminateStageScene();
+                running = false;
+            }
+        }
+        if(running && !IsReplay() && GetKeyState(KEY_BACK) == KEY_PUSH)
+        {
+            TerminateStageScene();
+            running = false;
+        }
+        if(running && GetStageSceneState() == STAGE_STATE_FINISHED)
+        {
+            let resv = GetStageSceneResult();
+            FinalizeStageScene();
+            if(resv == STAGE_RESULT_CLEARED)
+            {
+                if(stage == 6 && gDifficulty >= 1 && !gContinued)
+                {
+                    gExtraUnlocked = true;
+                    TSLA_StateSet("extraUnlock", 1);
+                    PlayJingleName("j_unlock");
+                    ShowUnlockNotice(dir);
+                }
+                ShowStageClear(stage);
+                cleared = true;
+                running = false;
+            }
+            else if(resv == STAGE_RESULT_PLAYER_DOWN)
+            {
+                StopStageBgm(stage);
+                let again = ShowGameOver(!gExtraMode);
+                if(again)
+                {
+                    gContinued = true;
+                    // Continue：从本关开头重开（残机 3 / Bomb 3 / 火力 100 由自机脚本 @Initialize 重置）
+                    loop(10) { yield; }
+                    InitializeStageScene();
+                    SetStageIndex(StageIdxCode(stage));
+                    SetStageMainScript(dir ~ StageScriptPath(stage, gDifficulty, gCharIndex));
+                    SetStagePlayerScript(dir ~ PlayerScriptPath(gCharIndex, gExtraMode));
+                    StartStageScene();
+                }
+                else
+                {
+                    running = false;
+                }
+            }
+            else
+            {
+                running = false;
+            }
+        }
+        yield;
+    }
+    if(cleared) { return 1; }
+    return 0;
+}
+
+// 结局/Staff 的单行翻页（Z 继续 / X 跳过本页，约 8 秒自动翻）
+function ShowEndingLine(let text)
+{
+    let objLine = CreateUIText(26, 226, text, 15, false);
+    let objPanel = MakePanel(14, 206, 626, 280, 120);
+    let objHint = CreateUIText(250, 440, "Z: Next", 12, false);
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let done = false;
+    let t = 0;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; }
+        t++;
+        if(t >= 480) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+}
+
+function ShowEndingFrame(let titleText, let dir)
+{
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objHeading = CreateUIText(236, 120, titleText, 34, false);
+    return;
+}
+
+// 8.4 三自机结局
+function ShowEnding(let ch)
+{
+    TFadeOut();
+    let dir = GetCurrentScriptDirectory();
+    let bgName = "cg/end_reimu.png";
+    if(ch == 1) { bgName = "cg/end_marisa.png"; }
+    else if(ch >= 2) { bgName = "cg/end_aya.png"; }
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ bgName);
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objPanel = MakePanel(16, 104, 624, 424, 120);
+    let objHeading = CreateUIText(236, 120, "结局", 34, false);
+    TFadeIn();
+    StopBgmNum(17);
+    PlayBgmNum(17);
+    if(ch == 0)
+    {
+        ShowEndingLine("——异变解决了。");
+        ShowEndingLine("不该存在的街，被结界关回了夜的另一边。");
+        ShowEndingLine("只有一盏灯没有被带走。它留在神社的廊下，白天也亮着。");
+        ShowEndingLine("灵梦：「留着吧。香火之外，多一盏灯也不错。」");
+        ShowEndingLine("街关了，留一盏灯。");
+    }
+    else if(ch == 1)
+    {
+        ShowEndingLine("——异变解决了。");
+        ShowEndingLine("街关了。灯本来应该一起熄灭的。");
+        ShowEndingLine("但有那么一盏，被魔理沙顺手提回了家。");
+        ShowEndingLine("她试了三天，也没能再点亮它。");
+        ShowEndingLine("魔理沙：「点不亮啊……不过，怎么点的，我记住了。」");
+        ShowEndingLine("街关了，留一盏灯。");
+    }
+    else
+    {
+        ShowEndingLine("——异变解决了。");
+        ShowEndingLine("第二天，文文新闻的头版只有一张照片：");
+        ShowEndingLine("一条正在消失的街，和一盏还亮着的灯。");
+        ShowEndingLine("标题是《一条街的请求》。没有夸张，也没有省略。");
+        ShowEndingLine("文：「被记住，就不算消失。对吧？」");
+        ShowEndingLine("街关了，留一盏灯。");
+    }
+    Obj_Delete(objHeading);
+    Obj_Delete(objBg);
+    Obj_Delete(objPanel);
+    StopBgmNum(17);
+}
+
+// 8.4.4 Extra 结局
+function ShowExtraEnding()
+{
+    TFadeOut();
+    let dir = GetCurrentScriptDirectory();
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "cg/end_extra.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objPanel = MakePanel(16, 104, 624, 424, 120);
+    let objHeading = CreateUIText(204, 120, "Extra 结局", 34, false);
+    TFadeIn();
+    StopBgmNum(17);
+    PlayBgmNum(17);
+    ShowEndingLine("——Extra 也结束了。");
+    ShowEndingLine("白天的街，像一场梦一样散了。");
+    ShowEndingLine("只有那盏灯还亮着。灯罩上，落着一只打瞌睡的鸟。");
+    ShowEndingLine("昼灯：「天黑了，再来玩吧。」");
+    ShowEndingLine("——灯的记忆，留了下来。");
+    Obj_Delete(objHeading);
+    Obj_Delete(objBg);
+    Obj_Delete(objPanel);
+    StopBgmNum(17);
+}
+
+// Staff（占位）
+function ShowStaff()
+{
+    TFadeOut();
+    let dir = GetCurrentScriptDirectory();
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objPanel = MakePanel(150, 80, 490, 424, 120);
+    let objHeading = CreateUIText(268, 96, "Staff", 38, false);
+    TFadeIn();
+    let obj1 = CreateUIText(206, 168, "東方灯街録 ～ The Street That Remembers", 16, false);
+    let obj2 = CreateUIText(238, 216, "企划・剧本・程序：TS-LSR", 16, false);
+    let obj3 = CreateUIText(238, 248, "音乐：TS-LSR（v1 程序合成）", 16, false);
+    let obj4 = CreateUIText(238, 280, "美术：占位素材", 16, false);
+    let obj5 = CreateUIText(208, 328, "Special thanks: 东方 Project", 16, false);
+    let obj6 = CreateUIText(240, 372, "Thank you for playing.", 18, false);
+    let objHint = CreateUIText(258, 444, "Z: Return to Title", 12, false);
+    StopBgmNum(18);
+    PlayBgmNum(18);
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let done = false;
+    let t = 0;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { done = true; }
+        t++;
+        if(t >= 720) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    Obj_Delete(objHeading);
+    Obj_Delete(obj1);
+    Obj_Delete(obj2);
+    Obj_Delete(obj3);
+    Obj_Delete(obj4);
+    Obj_Delete(obj5);
+    Obj_Delete(obj6);
+    Obj_Delete(objHint);
+    Obj_Delete(objBg);
+    Obj_Delete(objPanel);
+    StopBgmNum(18);
+}
+
+// Extra 解锁演出（文字版）：Normal+ 不用 Continue 通关第 6 面时弹出
+function ShowUnlockNotice(let dir)
+{
+    TFadeOut();
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "stages/stageextra_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    ObjRender_SetBlendType(objBg, BLEND_ALPHA);
+    ObjRender_SetAlpha(objBg, 0);
+    let objPanel = MakePanel(130, 150, 510, 270, 200);
+    let obj1 = CreateUIText(196, 176, "Extra Start 已开放", 30, false);
+    let obj2 = CreateUIText(150, 232, "白天的街在灯影里浮现……", 17, false);
+    let objHint = CreateUIText(254, 444, "Z: 继续", 12, false);
+    Obj_SetVisible(objPanel, false);
+    Obj_SetVisible(obj1, false);
+    Obj_SetVisible(obj2, false);
+    Obj_SetVisible(objHint, false);
+    let a = 0;
+    while(a < 230)
+    {
+        a = a + 10;
+        ObjRender_SetAlpha(objBg, a);
+        yield;
+    }
+    ObjRender_SetAlpha(objBg, 230);
+    Obj_SetVisible(objPanel, true);
+    Obj_SetVisible(obj1, true);
+    Obj_SetVisible(obj2, true);
+    Obj_SetVisible(objHint, true);
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { done = true; }
+        t++;
+        if(t >= 240) { done = true; }
+        yield;
+    }
+    a = 230;
+    while(a > 0)
+    {
+        a = a - 12;
+        if(a < 0) { a = 0; }
+        ObjRender_SetAlpha(objBg, a);
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    Obj_Delete(objBg);
+    Obj_Delete(objPanel);
+    Obj_Delete(obj1);
+    Obj_Delete(obj2);
+    Obj_Delete(objHint);
+}
+
+function ShowOptions(let dir)
+{
+    TFadeOut();
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objPanel = MakePanel(56, 76, 584, 404, 130);
+    let objHeading = CreateUIText(226, 48, "操作说明", 32, false);
+    let obj1 = CreateUIText(90, 120, "方向键：移动", 16, false);
+    let obj2 = CreateUIText(90, 154, "Z：确认 / 射击", 16, false);
+    let obj3 = CreateUIText(90, 188, "X：取消 / Bomb", 16, false);
+    let obj4 = CreateUIText(90, 222, "Shift：低速（低速时显示判定点）", 16, false);
+    let obj5 = CreateUIText(90, 256, "Esc：暂停", 16, false);
+    let obj6 = CreateUIText(90, 290, "Ctrl：整体快进    BackSpace：重试本关", 16, false);
+    let obj7 = CreateUIText(90, 330, "「街关了，留一盏灯。」", 15, false);
+    let objHint = CreateUIText(250, 444, "Z / X: Back", 12, false);
+    TFadeIn();
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH || GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; }
+        t++;
+        if(t >= 900) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objBg);
+    Obj_Delete(objPanel);
+    Obj_Delete(objHeading);
+    Obj_Delete(obj1);
+    Obj_Delete(obj2);
+    Obj_Delete(obj3);
+    Obj_Delete(obj4);
+    Obj_Delete(obj5);
+    Obj_Delete(obj6);
+    Obj_Delete(obj7);
+    Obj_Delete(objHint);
+}
+
+function StageIdxCode(let stage)
+{
+    if(stage == 0) { return 70; }
+    return stage * 10 + gDifficulty;
+}
+
+function RunReplaySave()
+{
+    if(IsReplay()) { return; }
+    let rpath = GetModuleDirectory() ~ "script/default_system/Default_ReplaySaveScene.txt";
+    let idS = LoadScript(rpath);
+    StartScript(idS);
+    while(!IsCloseScript(idS)) { yield; }
+}
+
+function RL_SetLine(let obj, let idx, let inds, let cnt, let mark)
+{
+    if(idx >= 0 && idx < cnt)
+    {
+        let rv = inds[idx];
+        let pre = "  ";
+        if(mark) { pre = "> "; }
+        ObjText_SetText(obj, pre ~ IntToString(idx) ~ ".  SCORE " ~ IntToString(GetReplayInfo(rv, REPLAY_TOTAL_SCORE)) ~ "   " ~ GetReplayInfo(rv, REPLAY_PLAYER_NAME) ~ "   " ~ GetReplayInfo(rv, REPLAY_DATE_TIME));
+    }
+    else
+    {
+        ObjText_SetText(obj, " ");
+    }
+}
+
+function PlayReplay(let dir, let pathReplay, let firstIdx, let chr)
+{
+    let isExtra = false;
+    let dif = 0;
+    let startStage = 1;
+    if(firstIdx >= 70)
+    {
+        isExtra = true;
+    }
+    else
+    {
+        startStage = trunc(firstIdx / 10);
+        dif = firstIdx - startStage * 10;
+    }
+    if(isExtra)
+    {
+        InitializeStageScene();
+        SetStageReplayFile(pathReplay);
+        SetStageIndex(70);
+        SetStageMainScript(dir ~ StageScriptPath(0, 2, chr));
+        SetStagePlayerScript(dir ~ PlayerScriptPath(chr, true));
+        StartStageScene();
+        let guard = 0;
+        while(GetStageSceneState() != STAGE_STATE_FINISHED && guard < 60 * 60 * 8)
+        {
+            guard++;
+            yield;
+        }
+        FinalizeStageScene();
+        loop(60) { yield; }
+        return;
+    }
+    let s = startStage;
+    while(s <= 6)
+    {
+        InitializeStageScene();
+        SetStageReplayFile(pathReplay);
+        SetStageIndex(s * 10 + dif);
+        SetStageMainScript(dir ~ StageScriptPath(s, dif, chr));
+        SetStagePlayerScript(dir ~ PlayerScriptPath(chr, false));
+        StartStageScene();
+        let guard = 0;
+        while(GetStageSceneState() != STAGE_STATE_FINISHED && guard < 60 * 60 * 8)
+        {
+            guard++;
+            yield;
+        }
+        FinalizeStageScene();
+        s++;
+    }
+    loop(60) { yield; }
+}
+
+function SelectAndPlayReplay(let dir)
+{
+    TFadeOut();
+    LoadReplayList();
+    let inds = GetValidReplayIndices();
+    let cnt = length(inds);
+
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 20);
+    ObjPrim_SetTexture(objBg, dir ~ "title_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    let objHilite = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objHilite, 21);
+    ObjPrim_SetTexture(objHilite, dir ~ "ui/buton_high.png");
+    ObjSprite2D_SetSourceRect(objHilite, 0, 0, 260, 32);
+    let objHeading = CreateUIText(260, 44, "Replay", 34, false);
+    let objHint = CreateUIText(54, 444, "Z: Play    X: Back    Arrows: Select", 12, false);
+    let objEmpty = CreateUIText(250, 220, " ", 20, false);
+    if(cnt <= 0) { ObjText_SetText(objEmpty, "No Replay"); }
+    TFadeIn();
+
+    let o0 = CreateUIText(48, 120, " ", 15, false);
+    let o1 = CreateUIText(48, 148, " ", 15, false);
+    let o2 = CreateUIText(48, 176, " ", 15, false);
+    let o3 = CreateUIText(48, 204, " ", 15, false);
+    let o4 = CreateUIText(48, 232, " ", 15, false);
+    let o5 = CreateUIText(48, 260, " ", 15, false);
+    let o6 = CreateUIText(48, 288, " ", 15, false);
+    let o7 = CreateUIText(48, 316, " ", 15, false);
+    let o8 = CreateUIText(48, 344, " ", 15, false);
+    let objs = [o0, o1, o2, o3, o4, o5, o6, o7, o8];
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+
+    let sel = 0;
+    let top = 0;
+    let lastSel = -1;
+    let lastTop = -1;
+    let picked = false;
+    let done = false;
+    while(!done)
+    {
+        if(sel != lastSel || top != lastTop)
+        {
+            lastSel = sel;
+            lastTop = top;
+            ObjSprite2D_SetDestRect(objHilite, 40, 116 + (sel - top) * 28, 580, 116 + (sel - top) * 28 + 28);
+            ascent(k in 0..9)
+            {
+                let idx = top + k;
+                let mark = false;
+                if(idx == sel) { mark = true; }
+                RL_SetLine(objs[k], idx, inds, cnt, mark);
+            }
+        }
+        if(cnt > 0)
+        {
+            if(GetVirtualKeyState(VK_OK) == KEY_PUSH)
+            {
+                PlaySeName("se_menu_ok");
+                picked = true;
+                done = true;
+            }
+            else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH)
+            {
+                PlaySeName("se_menu_cancel");
+                done = true;
+            }
+            else if(GetVirtualKeyState(VK_DOWN) == KEY_PUSH)
+            {
+                PlaySeName("se_menu_move");
+                sel++;
+                if(sel >= cnt) { sel = 0; top = 0; }
+                if(sel >= top + 9) { top = sel - 8; }
+            }
+            else if(GetVirtualKeyState(VK_UP) == KEY_PUSH)
+            {
+                PlaySeName("se_menu_move");
+                sel--;
+                if(sel < 0) { sel = cnt - 1; top = sel - 8; if(top < 0) { top = 0; } }
+                if(sel < top) { top = sel; }
+            }
+        }
+        else
+        {
+            if(GetVirtualKeyState(VK_OK) == KEY_PUSH || GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; }
+        }
+        yield;
+    }
+
+    Obj_Delete(objBg);
+    Obj_Delete(objHilite);
+    Obj_Delete(objHeading);
+    Obj_Delete(objHint);
+    Obj_Delete(objEmpty);
+    ascent(k in 0..9) { Obj_Delete(objs[k]); }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    if(!picked) { return; }
+
+    let rv = inds[sel];
+    let rpath = GetReplayInfo(rv, REPLAY_FILE_PATH);
+    let slist = GetReplayInfo(rv, REPLAY_STAGE_INDEX_LIST);
+    let firstIdx = slist[0];
+    let pname = GetReplayInfo(rv, REPLAY_PLAYER_NAME);
+    let chr = 2;
+    if(pname == "Reimu") { chr = 0; }
+    else if(pname == "Marisa") { chr = 1; }
+    PlayReplay(dir, rpath, firstIdx, chr);
+}
+
+task TTitleScene
+{
+    let dir = GetCurrentScriptDirectory();
+    loop
+    {
+        let menu = ShowTitleMenu(dir);
+        if(menu == 4)
+        {
+            ClosePackage();
+            return;
+        }
+        else if(menu == 3)
+        {
+            ShowOptions(dir);
+        }
+        else if(menu == 2)
+        {
+            SelectAndPlayReplay(dir);
+        }
+        else if(menu == 1)
+        {
+            // Extra Start（已解锁时）
+            let ch = SelectCharacter(dir);
+            if(ch >= 0)
+            {
+                gCharIndex = ch;
+                gExtraMode = true;
+                let resExtra = PlayStage(dir, 0);
+                gExtraMode = false;
+                if(resExtra == 1)
+                {
+                    ShowExtraEnding();
+                    ShowStaff();
+                    RunReplaySave();
+                }
+            }
+        }
+        else if(menu == 0)
+        {
+            let ch = SelectCharacter(dir);
+            if(ch >= 0)
+            {
+                let df = SelectDifficulty(dir);
+                if(df >= 0)
+                {
+                    gCharIndex = ch;
+                    gDifficulty = df;
+                    gContinued = false;
+                    TSLA_ResetFrags();
+                    let stage = 1;
+                    let playing = true;
+                    let won = false;
+                    while(playing)
+                    {
+                        let res = PlayStage(dir, stage);
+                        if(res == 1 && stage < 6) { stage++; }
+                        else
+                        {
+                            if(res == 1 && stage == 6) { won = true; }
+                            playing = false;
+                        }
+                    }
+                    if(won)
+                    {
+                        ShowEnding(ch);
+                        PlayJingleName("j_allclear");
+                        loop(70) { yield; }
+                        ShowStaff();
+                        RunReplaySave();
+                    }
+                }
+            }
+        }
+    }
+}

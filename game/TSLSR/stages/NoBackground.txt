@@ -1,0 +1,9 @@
+// TS-LSR: 空白引擎背景脚本（背景由各面 Stage 脚本用 prim 自绘，不用引擎默认的 IceMountain）
+@Initialize
+{
+}
+
+@MainLoop
+{
+    yield;
+}

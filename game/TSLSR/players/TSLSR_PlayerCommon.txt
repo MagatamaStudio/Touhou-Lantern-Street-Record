@@ -1,0 +1,349 @@
+// TSLSR 自机公共实现。
+// 由 players/TSLSR_<角色>/TSLSR_<角色>.dnh 先设置以下变量，再 #include 本文件：
+//   gCharId, gPlayerDir, gShotDataFile, gSpriteFile, gHitboxFile,
+//   gFastSpeed, gSlowSpeed, gHitRadius, gGrazeRadius
+// 火力形态按设计稿 4.2：100~199 / 200~299 / 300~399 / 400。
+// DPS 数值为按设计目标（420 / 500 / 450）反推的初稿，待实机校准。
+
+let objPlayer = GetPlayerObjectID();
+let playerdead = false;
+let shotCount = 0;
+let bombing = false;
+let gPrevGraze = 0;
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+
+@Initialize
+{
+    LoadPlayerShotData(gPlayerDir ~ gShotDataFile);
+    SetPlayerSpeed(gFastSpeed, gSlowSpeed);
+    SetPlayerLife(gInitLife);
+    SetPlayerSpell(gInitBomb);
+    SetPlayerPower(gInitPower);
+    SetPlayerAutoItemCollectLine(GetStgFrameHeight() / 6);
+    ObjPlayer_AddIntersectionCircleA1(objPlayer, 0, 0, gHitRadius, gGrazeRadius);
+    SetPlayerInvincibilityFrame(120);
+
+    TDrawPlayer();
+    THitbox();
+    TShot();
+}
+
+@MainLoop
+{
+    // 擦弹 SE：GetGraze 来自 StgControlScript（所有脚本继承），擦弹数增加时播一次
+    let gz = GetGraze();
+    if(gz > gPrevGraze)
+    {
+        PlaySeName("se_graze");
+    }
+    gPrevGraze = gz;
+    yield;
+}
+
+@Finalize
+{
+}
+
+@Event
+{
+    alternative(GetEventType())
+    case(EV_REQUEST_SPELL)
+    {
+        let spell = GetPlayerSpell();
+        if(spell >= 1 && !bombing)
+        {
+            SetScriptResult(true);
+            SetPlayerSpell(spell - 1);
+            TSpell();
+        }
+        else
+        {
+            SetScriptResult(false);
+        }
+    }
+    case(EV_PLAYER_SHOOTDOWN)
+    {
+        PlaySeName("se_hitplayer");
+        playerdead = true;
+    }
+    case(EV_PLAYER_REBIRTH)
+    {
+        playerdead = false;
+        SetPlayerInvincibilityFrame(180);
+    }
+    case(EV_GET_ITEM)
+    {
+        // 道具取得：火力 / Bomb / 点数（设计稿 3.4；碎片系统待接入）
+        let itemType = GetEventArgument(0);
+        alternative(itemType)
+        case(ITEM_POWER)
+        {
+            PlaySeName("se_item_power");
+            let p = GetPlayerPower() + 2.0;
+            if(p > 400) { p = 400; }
+            SetPlayerPower(p);
+        }
+        case(ITEM_POWER_S)
+        {
+            PlaySeName("se_item_power");
+            let p = GetPlayerPower() + 1.0;
+            if(p > 400) { p = 400; }
+            SetPlayerPower(p);
+        }
+        case(ITEM_SPELL)
+        {
+            PlaySeName("se_item_frag");
+            SetPlayerSpell(GetPlayerSpell() + 2);
+        }
+        case(ITEM_SPELL_S)
+        {
+            PlaySeName("se_item_frag");
+            SetPlayerSpell(GetPlayerSpell() + 1);
+        }
+        case(ITEM_POINT)
+        {
+            PlaySeName("se_item_point");
+            AddScore(5000);
+        }
+        case(ITEM_POINT_S)
+        {
+            PlaySeName("se_item_point");
+            AddScore(1000);
+        }
+    }
+}
+
+task TDrawPlayer
+{
+    ObjPrim_SetTexture(objPlayer, gPlayerDir ~ gSpriteFile);
+    ObjSprite2D_SetSourceRect(objPlayer, 0, 0, 64, 64);
+    ObjSprite2D_SetDestCenter(objPlayer);
+    loop
+    {
+        if(playerdead)
+        {
+            ObjRender_SetAlpha(objPlayer, 0);
+        }
+        else
+        {
+            ObjRender_SetAlpha(objPlayer, 255);
+            let left = GetVirtualKeyState(VK_LEFT) == KEY_HOLD;
+            let right = GetVirtualKeyState(VK_RIGHT) == KEY_HOLD;
+            if(left && !right) { ObjRender_SetAngleZ(objPlayer, -10); }
+            else if(right && !left) { ObjRender_SetAngleZ(objPlayer, 10); }
+            else { ObjRender_SetAngleZ(objPlayer, 0); }
+        }
+        yield;
+    }
+}
+
+task THitbox
+{
+    let objHit = ObjPrim_Create(OBJ_SPRITE_2D);
+    ObjPrim_SetTexture(objHit, gPlayerDir ~ gHitboxFile);
+    // 判定点贴图 64x64（EoSD hitbox.png），按 1:1 居中绘制
+    ObjSprite2D_SetSourceRect(objHit, 0, 0, 64, 64);
+    ObjSprite2D_SetDestCenter(objHit);
+    ObjRender_SetBlendType(objHit, BLEND_ADD_ARGB);
+    Obj_SetRenderPriority(objHit, 0.31);
+    loop
+    {
+        // 判定点只在低速（按住 Shift）时显示，与原作一致
+        if(!playerdead && (GetVirtualKeyState(VK_SLOWMOVE) == KEY_HOLD || GetVirtualKeyState(VK_SLOWMOVE) == KEY_PUSH))
+        {
+            Obj_SetVisible(objHit, true);
+            ObjRender_SetAlpha(objHit, 255);
+            ObjRender_SetPosition(objHit, GetPlayerX(), GetPlayerY(), 1);
+        }
+        else
+        {
+            Obj_SetVisible(objHit, false);
+        }
+        yield;
+    }
+}
+
+function PlayerShot(let focused)
+{
+    let px = GetPlayerX();
+    let py = GetPlayerY();
+    let power = GetPlayerPower();
+    let tier = 0;
+    if(power >= 400) { tier = 3; }
+    else if(power >= 300) { tier = 2; }
+    else if(power >= 200) { tier = 1; }
+
+    if(gCharId == 0)
+    {
+        // 博丽灵梦：追踪符札（朝 Boss 方向）+ 阴阳玉
+        let aim = 270;
+        let bossList = GetEnemyBossObjectID();
+        if(length(bossList) > 0)
+        {
+            aim = atan2(ObjMove_GetY(bossList[0]) - py, ObjMove_GetX(bossList[0]) - px);
+        }
+        if(tier >= 3)
+        {
+            ascent(i in 0..4)
+            {
+                CreatePlayerShotA1(px - 12 + i * 8, py - 12, 18, aim + (i - 1.5) * 1.5, 4.0, 1, 1);
+            }
+        }
+        else if(tier == 2)
+        {
+            ascent(i in 0..3)
+            {
+                CreatePlayerShotA1(px - 8 + i * 8, py - 12, 18, aim + (i - 1) * 1.5, 4.0, 1, 1);
+            }
+        }
+        else if(tier == 1)
+        {
+            CreatePlayerShotA1(px - 8, py - 12, 18, aim - 1, 4.0, 1, 1);
+            CreatePlayerShotA1(px, py - 12, 18, aim, 4.0, 1, 1);
+            CreatePlayerShotA1(px + 8, py - 12, 18, aim + 1, 4.0, 1, 1);
+        }
+        else
+        {
+            CreatePlayerShotA1(px - 6, py - 12, 18, aim - 1, 4.0, 1, 1);
+            CreatePlayerShotA1(px + 6, py - 12, 18, aim + 1, 4.0, 1, 1);
+        }
+        if(tier >= 2)
+        {
+            CreatePlayerShotA1(px - 16, py - 8, 20, 270, 6.5, 1, 2);
+            CreatePlayerShotA1(px + 16, py - 8, 20, 270, 6.5, 1, 2);
+            CreatePlayerShotA1(px - 22, py - 6, 16, 250, 6.5, 1, 2);
+            CreatePlayerShotA1(px + 22, py - 6, 16, 290, 6.5, 1, 2);
+        }
+        else
+        {
+            CreatePlayerShotA1(px - 16, py - 8, 20, 270, 6.5, 1, 2);
+            CreatePlayerShotA1(px + 16, py - 8, 20, 270, 6.5, 1, 2);
+        }
+    }
+    else if(gCharId == 1)
+    {
+        // 雾雨魔理沙：星弹扇面 + 侧激光
+        let ways = 5;
+        let spread = 30.0;
+        if(tier == 0) { ways = 3; spread = 20.0; }
+        if(tier >= 2) { spread = 36.0; }
+        if(tier == 3) { ways = 7; spread = 42.0; }
+        if(focused) { spread = spread * 0.35; }
+        let starDmg = 5.0;
+        if(tier <= 1) { starDmg = 6.0; }
+        let half = spread / 2.0;
+        ascent(i in 0..ways)
+        {
+            let ang = 270 - half + spread * i / (ways - 1);
+            CreatePlayerShotA1(px, py - 12, 20, ang, starDmg, 1, 1);
+        }
+        if(tier >= 2)
+        {
+            CreatePlayerShotA1(px - 18, py - 8, 24, 270, 7.5, 1, 2);
+            CreatePlayerShotA1(px + 18, py - 8, 24, 270, 7.5, 1, 2);
+        }
+    }
+    else
+    {
+        // 射命丸文：风刃扇面 + 纸片
+        let ways = 3;
+        if(tier == 1) { ways = 4; }
+        if(tier >= 2) { ways = 5; }
+        let spread = 40.0;
+        if(focused) { spread = 14.0; }
+        let half = spread / 2.0;
+        ascent(i in 0..ways)
+        {
+            let ang = 270 - half + spread * i / (ways - 1);
+            CreatePlayerShotA1(px, py - 12, 22, ang, 5.0, 1, 1);
+        }
+        let papers = 2;
+        if(tier == 2) { papers = 3; }
+        if(tier == 3) { papers = 4; }
+        ascent(i in 0..papers)
+        {
+            let off = (i - (papers - 1) / 2.0) * 8.0;
+            CreatePlayerShotA1(px + off, py - 10, 20, 270 + off * 0.3, 4.375, 1, 2);
+        }
+    }
+}
+
+task TShot
+{
+    loop
+    {
+        if(!playerdead && !bombing && GetVirtualKeyState(VK_SHOT) != KEY_FREE)
+        {
+            if(shotCount % 6 == 0)
+            {
+                let focused = GetVirtualKeyState(VK_SLOWMOVE) == KEY_HOLD || GetVirtualKeyState(VK_SLOWMOVE) == KEY_PUSH;
+                PlayerShot(focused);
+                if(gCharId == 0) { PlaySeName("se_shot_reimu"); }
+                else if(gCharId == 1) { PlaySeName("se_shot_marisa"); }
+                else { PlaySeName("se_shot_aya"); }
+            }
+        }
+        shotCount++;
+        yield;
+    }
+}
+
+function BossAim()
+{
+    let b = GetEnemyBossObjectID();
+    if(length(b) > 0)
+    {
+        return atan2(ObjMove_GetY(b[0]) - GetPlayerY(), ObjMove_GetX(b[0]) - GetPlayerX());
+    }
+    return 270;
+}
+
+task TSpell
+{
+    bombing = true;
+    if(gCharId == 0) { PlaySeName("se_bomb_reimu"); }
+    else if(gCharId == 1) { PlaySeName("se_bomb_marisa"); }
+    else { PlaySeName("se_bomb_aya"); }
+    SetForbidPlayerShot(true);
+    let objManage = GetSpellManageObject();
+    SetPlayerInvincibilityFrame(180);
+
+    if(gCharId == 0)
+    {
+        // 灵符「梦想封印」：清除周围 240px 敌弹；8 颗追踪光玉，每颗 200 伤害
+        DeleteShotInCircle(TYPE_ALL, TYPE_IMMEDIATE, GetPlayerX(), GetPlayerY(), 240);
+        ascent(i in 0..8)
+        {
+            let a = BossAim();
+            CreatePlayerShotA1(GetPlayerX(), GetPlayerY() - 12, 9, a, 200, 1, 2);
+            loop(15) { yield; }
+        }
+    }
+    else if(gCharId == 1)
+    {
+        // 恋符「Master Spark」：清除前方 300px 敌弹；20 段 × 100 伤害
+        DeleteShotInCircle(TYPE_ALL, TYPE_IMMEDIATE, GetPlayerX(), GetPlayerY() - 160, 300);
+        ascent(i in 0..20)
+        {
+            let a = BossAim();
+            CreatePlayerShotA1(GetPlayerX(), GetPlayerY() - 12, 14, a, 100, 1, 2);
+            loop(6) { yield; }
+        }
+    }
+    else
+    {
+        // 风符「天狗道」：清除周围 280px 敌弹；14 段 × 100 伤害
+        DeleteShotInCircle(TYPE_ALL, TYPE_IMMEDIATE, GetPlayerX(), GetPlayerY(), 280);
+        ascent(i in 0..14)
+        {
+            let a = BossAim() + rand(-25, 25);
+            CreatePlayerShotA1(GetPlayerX(), GetPlayerY() - 12, 11, a, 100, 1, 2);
+            loop(8) { yield; }
+        }
+    }
+    loop(30) { yield; }
+    Obj_Delete(objManage);
+    SetForbidPlayerShot(false);
+    bombing = false;
+}

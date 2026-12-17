@@ -1,0 +1,210 @@
+// 第 4~6 面共用：难度缩放、文字/对话框、Boss 场景创建。
+// 引入前需先设置 gStageDir = GetCurrentScriptDirectory()。
+let gShotRed3 = 1;
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let gDNCount = 1.0;
+let gDNInterval = 1.0;
+let gDNSpeed = 1.0;
+let gDNHP = 1.0;
+let gDanmakuBFrames = 30;
+let gDanmakuBgmNum = 3;
+let gBossBgmNum = 4;
+let gEnvSe = "";
+let gEnvFrames = 600;
+let gStageBgFile = "stage4_bg.png";
+
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+
+@Initialize
+{
+    LoadEnemyShotData(gStageDir ~ "../shots/stage1_shotdata.txt");
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function InitStageDifficulty()
+{
+    if(gDifficulty == 0)
+    {
+        gDNCount = 0.75; gDNInterval = 1.2; gDNSpeed = 0.85; gDNHP = 0.8;
+    }
+    else if(gDifficulty == 1)
+    {
+        gDNCount = 1.0; gDNInterval = 1.0; gDNSpeed = 1.0; gDNHP = 1.0;
+    }
+    else if(gDifficulty == 2)
+    {
+        gDNCount = 1.25; gDNInterval = 0.85; gDNSpeed = 1.15; gDNHP = 1.15;
+    }
+    else
+    {
+        gDNCount = 1.5; gDNInterval = 0.75; gDNSpeed = 1.25; gDNHP = 1.3;
+    }
+}
+
+function DiffSuffix()
+{
+    if(gDifficulty == 0) { return "Easy"; }
+    if(gDifficulty == 1) { return "Normal"; }
+    if(gDifficulty == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+function DC(let n) { return trunc(n * gDNCount + 0.999); }
+function DI(let n)
+{
+    let r = trunc(n * gDNInterval + 0.999);
+    if(r < 10) { r = 10; }
+    return r;
+}
+function DHP(let n) { return trunc(n * gDNHP + 0.999); }
+
+function CreateStageText(let x, let y, let text, let fontSize)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 238, 196);
+    ObjText_SetFontColorBottom(obj, 214, 164, 74);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+task TStageCard(let text, let frames)
+{
+    let obj = CreateStageText(196, 212, text, 28);
+    loop(frames) { yield; }
+    Obj_Delete(obj);
+}
+
+function ShowDialogueLine(let speaker, let text)
+{
+    let objName = CreateStageText(54, 344, speaker, 16);
+    let objLine = CreateStageText(26, 374, text, 15);
+    let objHint = CreateStageText(430, 452, "Z: Next   X: Skip", 12);
+    let objPanel = MakePanel(14, 336, 626, 410, 120);
+    let portFile = CharePortraitFile(speaker);
+    let objPort = -1;
+    if(portFile != "")
+    {
+        objPort = ObjPrim_Create(OBJ_SPRITE_2D);
+        Obj_SetRenderPriorityI(objPort, 25);
+        ObjPrim_SetTexture(objPort, GetModuleDirectory() ~ "script/TSLSR/" ~ portFile);
+        ObjSprite2D_SetSourceRect(objPort, 0, 0, 512, 512);
+        ObjRender_SetBlendType(objPort, BLEND_ALPHA);
+        ObjRender_SetAlpha(objPort, 255);
+        let pX = 376;
+        if(portFile == "chare/reimu.png") { pX = 24; }
+        if(portFile == "chare/marisa.png") { pX = 24; }
+        if(portFile == "chare/aya.png") { pX = 24; }
+        ObjSprite2D_SetDestRect(objPort, pX, 84, pX + 240, 84 + 240);
+    }
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let skipped = false;
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; skipped = true; }
+        t++;
+        if(t >= 420) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objName);
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+    if(objPort != -1) { Obj_Delete(objPort); }
+    return skipped;
+}
+
+function CreateBossScene(let bossFolder, let prefix, let isMidboss)
+{
+    let suffix = DiffSuffix();
+    let bdir = gStageDir ~ "../bosses/" ~ bossFolder ~ "/";
+    let scene = ObjEnemyBossScene_Create();
+    if(isMidboss)
+    {
+        ObjEnemyBossScene_Add(scene, 0, bdir ~ prefix ~ "_Midboss_" ~ suffix ~ ".dnh");
+    }
+    else
+    {
+        ObjEnemyBossScene_Add(scene, 0, bdir ~ prefix ~ "_NonSpell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, bdir ~ prefix ~ "_Spell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, bdir ~ prefix ~ "_NonSpell2_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, bdir ~ prefix ~ "_Final_" ~ suffix ~ ".dnh");
+    }
+    ObjEnemyBossScene_LoadInThread(scene);
+    ObjEnemyBossScene_Regist(scene);
+    return scene;
+}
+
+// 通用关卡骨架：道中 A（35s）→ 中 Boss → 道中 B（30s）→ 战前对话 → Boss → 败北对话。
+task TStage
+{
+    InitStageDifficulty();
+    PlayBgmNum(gDanmakuBgmNum);
+    PlaySeName("se_stage_start");
+    if(gEnvSe != "") { TEnvLoop(gEnvSe, gEnvFrames); }
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 0);
+    ObjPrim_SetTexture(objBg, gStageDir ~ gStageBgFile);
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    TStageCard(gStageTitle, 140);
+    loop(60) { yield; }
+
+    TDanmakuA();
+    loop(35 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(gDanmakuBgmNum); CloseStgScene(); return; }
+
+    let scene = CreateBossScene(gBossFolder, gBossPrefix, true);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    if(GetPlayerState() != STATE_END) { PlaySeName("se_midboss_out"); }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(gDanmakuBgmNum); CloseStgScene(); return; }
+    loop(120) { yield; }
+
+    TStageCard(gStageClue, 180);
+    TDanmakuB();
+    loop(gDanmakuBFrames * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(gDanmakuBgmNum); CloseStgScene(); return; }
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+
+    PlayBossDialogueBefore();
+    StopBgmNum(gDanmakuBgmNum);
+    PlayBgmNum(gBossBgmNum);
+
+    scene = CreateBossScene(gBossFolder, gBossPrefix, false);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    StopBgmNum(gBossBgmNum);
+    if(GetPlayerState() != STATE_END) { PlayBossDialogueAfter(); }
+    loop(150) { yield; }
+
+    CloseStgScene();
+}

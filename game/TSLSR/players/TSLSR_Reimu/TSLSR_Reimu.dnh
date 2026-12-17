@@ -1,0 +1,24 @@
+#TouhouDanmakufu[Player]
+#ScriptVersion[3]
+#ID["TSLSR_Reimu"]
+#Title["博丽灵梦"]
+#Text["追踪符札与阴阳玉　移速 4.2 / 1.9　Bomb 灵符「梦想封印」"]
+#ReplayName["Reimu"]
+#Image["./reimu_select.png"]
+
+// 博丽灵梦 —— 「结界与追踪」。设计稿 4.3。
+let gCharId = 0;
+let gPlayerDir = GetCurrentScriptDirectory();
+let gShotDataFile = "reimu_shotdata.txt";
+let gSpriteFile = "reimu_test.png";
+let gHitboxFile = "reimu_hitbox.png";
+let gFastSpeed = 4.2;
+let gSlowSpeed = 1.9;
+let gHitRadius = 2.5;
+let gGrazeRadius = 20.0;
+// 初始资源（主难度）：残机 3 / Bomb 3 / 火力 100
+let gInitLife = 3;
+let gInitBomb = 3;
+let gInitPower = 100;
+
+#include "../TSLSR_PlayerCommon.txt"

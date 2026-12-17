@@ -1,0 +1,37 @@
+#TouhouDanmakufu[Plural]
+#ScriptVersion[3]
+#Title["TSLSR Test Boss"]
+#Text["Square bullet mechanics test"]
+#Background["script/default_system/Default_Background_IceMountain.txt"]
+
+// 测试用 Plural：把一个 Single 符卡挂到 BossScene 上。
+// 这是正式 Boss 战的雏形；正式的 1 面阿灯四阶段会替换这里。
+
+@Initialize
+{
+    TPlural();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+task TPlural
+{
+    let dir = GetCurrentScriptDirectory();
+    let obj = ObjEnemyBossScene_Create();
+    ObjEnemyBossScene_Add(obj, 0, dir ~ "../../tests/square_spell/TSLSR_TestSquareSpell.dnh");
+    ObjEnemyBossScene_LoadInThread(obj);
+    ObjEnemyBossScene_Regist(obj);
+
+    while(!Obj_IsDeleted(obj))
+    {
+        yield;
+    }
+    CloseScript(GetOwnScriptID());
+}

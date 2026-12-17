@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Stage]
+#ScriptVersion[3]
+#Title["第二面　电车轨道 / 站台"]
+#Text["第二面　电车轨道 / 站台"]
+#Background["script/TSLSR/stages/NoBackground.txt"]
+#System["script/TSLSR/system/TSLA_System.txt"]
+
+// 由 game/tools/gen_stage_wrappers.py 生成，请勿手改本文件。
+let gDifficulty = 1;
+let gCharId = 0;
+#include "./Stage1Main.txt"

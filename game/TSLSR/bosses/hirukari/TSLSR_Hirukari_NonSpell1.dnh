@@ -1,0 +1,9 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["非符 1"]
+#Text["昼灯 - 非符 1"]
+#Image["../../enemies/hirukari.png"]
+
+// 由 game/tools/gen_extra_wrappers.py 生成，请勿手改本文件；改 HirukariCommon.txt 或生成脚本。
+let gPhase = 10;
+#include "./HirukariCommon.txt"

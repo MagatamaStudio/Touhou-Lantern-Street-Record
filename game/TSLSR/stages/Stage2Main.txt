@@ -1,0 +1,472 @@
+// 第二面「电车轨道 / 站台」的公共实现。
+// 由 stages/Stage2_<Difficulty>_<Char>.dnh 设置 gDifficulty / gCharId 后 #include 本文件。
+// 初版：道中 A → 中 Boss 铃野 → 道中 B → Boss 铃野（非符 1 → 符卡 1 → 非符 2 → 终符）。
+// 数值为按设计稿 6.2 / 7.2 / 1.4 缩放的初稿，尚待实机校准。
+
+let gStageDir = GetCurrentScriptDirectory();
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gShotRed3 = 1;
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let gDNCount = 1.0;
+let gDNInterval = 1.0;
+let gDNSpeed = 1.0;
+let gDNHP = 1.0;
+
+@Initialize
+{
+    LoadEnemyShotData(gStageDir ~ "../shots/stage1_shotdata.txt");
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function InitStageDifficulty()
+{
+    if(gDifficulty == 0)
+    {
+        gDNCount = 0.75; gDNInterval = 1.2; gDNSpeed = 0.85; gDNHP = 0.8;
+    }
+    else if(gDifficulty == 1)
+    {
+        gDNCount = 1.0; gDNInterval = 1.0; gDNSpeed = 1.0; gDNHP = 1.0;
+    }
+    else if(gDifficulty == 2)
+    {
+        gDNCount = 1.25; gDNInterval = 0.85; gDNSpeed = 1.15; gDNHP = 1.15;
+    }
+    else
+    {
+        gDNCount = 1.5; gDNInterval = 0.75; gDNSpeed = 1.25; gDNHP = 1.3;
+    }
+}
+
+function DiffSuffix()
+{
+    if(gDifficulty == 0) { return "Easy"; }
+    if(gDifficulty == 1) { return "Normal"; }
+    if(gDifficulty == 2) { return "Hard"; }
+    return "Lunatic";
+}
+
+function DC(let n) { return trunc(n * gDNCount + 0.999); }
+function DI(let n)
+{
+    let r = trunc(n * gDNInterval + 0.999);
+    if(r < 10) { r = 10; }
+    return r;
+}
+function DHP(let n) { return trunc(n * gDNHP + 0.999); }
+
+function CreateStageText(let x, let y, let text, let fontSize)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 238, 196);
+    ObjText_SetFontColorBottom(obj, 214, 164, 74);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+// 关卡标题卡 / 线索字幕：显示 frames 帧后自动消失
+task TStageCard(let text, let frames)
+{
+    let obj = CreateStageText(196, 212, text, 28);
+    loop(frames) { yield; }
+    Obj_Delete(obj);
+}
+
+// 对话框单行：Z 继续、X 跳过（返回 true）
+function ShowDialogueLine(let speaker, let text)
+{
+    let objName = CreateStageText(54, 344, speaker, 16);
+    let objLine = CreateStageText(26, 374, text, 15);
+    let objHint = CreateStageText(430, 452, "Z: Next   X: Skip", 12);
+    let objPanel = MakePanel(14, 336, 626, 410, 120);
+    let portFile = CharePortraitFile(speaker);
+    let objPort = -1;
+    if(portFile != "")
+    {
+        objPort = ObjPrim_Create(OBJ_SPRITE_2D);
+        Obj_SetRenderPriorityI(objPort, 25);
+        ObjPrim_SetTexture(objPort, GetModuleDirectory() ~ "script/TSLSR/" ~ portFile);
+        ObjSprite2D_SetSourceRect(objPort, 0, 0, 512, 512);
+        ObjRender_SetBlendType(objPort, BLEND_ALPHA);
+        ObjRender_SetAlpha(objPort, 255);
+        let pX = 376;
+        if(portFile == "chare/reimu.png") { pX = 24; }
+        if(portFile == "chare/marisa.png") { pX = 24; }
+        if(portFile == "chare/aya.png") { pX = 24; }
+        ObjSprite2D_SetDestRect(objPort, pX, 84, pX + 240, 84 + 240);
+    }
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let skipped = false;
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; skipped = true; }
+        t++;
+        if(t >= 420) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objName);
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+    if(objPort != -1) { Obj_Delete(objPort); }
+    return skipped;
+}
+
+// 铃野战前对话（设计稿 8.3.2）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("铃野", "本日最后一班，准点运行。无票者请勿上车。")) { return; }
+        if(ShowDialogueLine("灵梦", "这条支线早就停运了。你载着空气往哪开？")) { return; }
+        if(ShowDialogueLine("铃野", "乘客为零。但时刻表还在，所以必须运行。")) { return; }
+        ShowDialogueLine("灵梦", "时刻表撕了，就该停了。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("铃野", "无票乘车，依规处罚。")) { return; }
+        if(ShowDialogueLine("魔理沙", "这车跑得比我还快？让我搭个便车呗。")) { return; }
+        if(ShowDialogueLine("铃野", "先补票。方式：弹幕。")) { return; }
+        ShowDialogueLine("魔理沙", "行，看谁先到终点！");
+    }
+    else
+    {
+        if(ShowDialogueLine("铃野", "摄影需经许可。")) { return; }
+        if(ShowDialogueLine("文", "幽灵电车！能拍张车头照吗？就一张！")) { return; }
+        if(ShowDialogueLine("铃野", "……未持票的记者，不得进入站台。")) { return; }
+        ShowDialogueLine("文", "那先拍了再说！");
+    }
+}
+
+// 铃野败北对话（设计稿 8.3.2）
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("铃野", "时刻表……作废。无人乘坐的列车，不必一直准点。")) { return; }
+        ShowDialogueLine("灵梦", "换一辆有人坐的车吧。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("铃野", "终点到了……我好像，开得太久了。")) { return; }
+        ShowDialogueLine("魔理沙", "车不错，就是该换条新线路了。");
+    }
+    else
+    {
+        if(ShowDialogueLine("铃野", "末班车……已经不需要了。")) { return; }
+        ShowDialogueLine("文", "末班车的报道，我会好好写。");
+    }
+}
+
+// 创建铃野 Boss 场景。isMidboss=true 时只放中 Boss 弱化版非符。
+function CreateSuzunoScene(let isMidboss)
+{
+    let suffix = DiffSuffix();
+    let dir = gStageDir ~ "../bosses/suzuno/";
+    let scene = ObjEnemyBossScene_Create();
+    if(isMidboss)
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Suzuno_Midboss_" ~ suffix ~ ".dnh");
+    }
+    else
+    {
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Suzuno_NonSpell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Suzuno_Spell1_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Suzuno_NonSpell2_" ~ suffix ~ ".dnh");
+        ObjEnemyBossScene_Add(scene, 0, dir ~ "TSLSR_Suzuno_Final_" ~ suffix ~ ".dnh");
+    }
+    ObjEnemyBossScene_LoadInThread(scene);
+    ObjEnemyBossScene_Regist(scene);
+    return scene;
+}
+
+task TStage
+{
+    InitStageDifficulty();
+    PlayBgmNum(5);
+    PlaySeName("se_stage_start");
+    TEnvLoop("se_env_train", 540);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 0);
+    ObjPrim_SetTexture(objBg, GetCurrentScriptDirectory() ~ "stage2_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    TStageCard("第二面　电车轨道 / 站台", 140);
+    loop(60) { yield; }
+
+    // ---- 道中 A（35s）----
+    TDanmakuA();
+    loop(35 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(5); CloseStgScene(); return; }
+
+    // ---- 中 Boss：铃野（非符 1 弱化）----
+    let scene = CreateSuzunoScene(true);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    if(GetPlayerState() != STATE_END) { PlaySeName("se_midboss_out"); }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(5); CloseStgScene(); return; }
+    loop(120) { yield; }
+
+    // ---- 道中 B（30s）----
+    TStageCard("时刻表，多了一班不存在的车。", 180);
+    TDanmakuB();
+    loop(30 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(5); CloseStgScene(); return; }
+
+    // 道中 B 结束后清空残留敌弹并稍作停顿
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+
+    // ---- 战前对话 ----
+    PlayBossDialogueBefore();
+    StopBgmNum(5);
+    PlayBgmNum(6);
+
+    // ---- Boss：铃野（非符 1 → 符卡 1 → 非符 2 → 终符）----
+    scene = CreateSuzunoScene(false);
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    StopBgmNum(6);
+    if(GetPlayerState() != STATE_END) { PlayBossDialogueAfter(); }
+    loop(150) { yield; }
+
+    CloseStgScene();
+}
+
+// 道中 A：0~8 票妖×8 右侧水平向左，8~16 票妖×10 斜降，16~24 铃虫×2，
+//         24~31 票妖×8 两侧夹击，31~35 铃虫×1。
+task TDanmakuA
+{
+    ascent(i in 0..8)
+    {
+        TEnemyTicket(620, 110 + i * 8, 0);
+        loop(60) { yield; }
+    }
+    ascent(i in 0..10)
+    {
+        TEnemyTicket(80 + i * 48, -20, 1);
+        loop(48) { yield; }
+    }
+    TEnemyBell(250, -30, 0);
+    TEnemyBell(390, -30, 0);
+    loop(480) { yield; }
+    ascent(i in 0..8)
+    {
+        if(i % 2 == 0) { TEnemyTicket(30, 60 + i * 30, 2); }
+        else { TEnemyTicket(610, 60 + i * 30, 2); }
+        loop(52) { yield; }
+    }
+    TEnemyBell(320, -30, 1);
+    loop(240) { yield; }
+}
+
+// 道中 B：0~8 票妖×10 左下→右上，8~15 铃虫×2，15~22 票妖×12 两列竖降，
+//         22~30 铃虫×1 + 票妖×4。
+task TDanmakuB
+{
+    ascent(i in 0..10)
+    {
+        TEnemyTicket(20 + i * 8, 430, 3);
+        loop(48) { yield; }
+    }
+    TEnemyBell(150, -30, 0);
+    TEnemyBell(490, -30, 0);
+    loop(420) { yield; }
+    ascent(i in 0..12)
+    {
+        if(i % 2 == 0) { TEnemyTicket(190, -20, 4); }
+        else { TEnemyTicket(450, -20, 4); }
+        loop(35) { yield; }
+    }
+    TEnemyBell(320, -30, 1);
+    ascent(i in 0..4)
+    {
+        if(i % 2 == 0) { TEnemyTicket(30, 80 + i * 40, 2); }
+        else { TEnemyTicket(610, 80 + i * 40, 2); }
+        loop(40) { yield; }
+    }
+    loop(240) { yield; }
+}
+
+// 票妖（小怪）：每 45f 朝自机 2-way 并排 白米弹。
+// mode 0 右→左水平 / 1 上→下斜降 / 2 横穿 / 3 左下→右上 / 4 竖直下降。
+task TEnemyTicket(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/ticket.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, -40, sy, 300); }
+    else if(mode == 1) { ObjMove_SetDestAtFrame(obj, sx + 60, 430, 230); }
+    else if(mode == 2)
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 630, sy, 250); }
+        else { ObjMove_SetDestAtFrame(obj, 10, sy, 250); }
+    }
+    else if(mode == 3) { ObjMove_SetDestAtFrame(obj, 630, -30, 300); }
+    else { ObjMove_SetDestAtFrame(obj, sx, 440, 220); }
+
+    let frame = 0;
+    let fireTimer = 20;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 60 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 420) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let aim = GetAngleToPlayer(obj);
+                CreateShotA1(x, y, 2.6 * gDNSpeed, aim - 6.0, gShotWhite3, 0);
+                CreateShotA1(x, y, 2.6 * gDNSpeed, aim + 6.0, gShotWhite3, 0);
+                fireTimer = DI(45);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 铃虫（中怪）：mode 0 = 12-way 环 + 30f 后 8-way 白环；mode 1 = 4-way 扇 + 金大玉。
+task TEnemyBell(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/bell.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 140, 120);
+
+    let frame = 0;
+    let fireTimer = 30;
+    let goldTimer = 60;
+    let pendDelay = -1;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        // 左右摆动，约 800f 后升空离场
+        if(frame >= 120 && frame < 920 && (frame - 120) % 100 == 0)
+        {
+            let side = ((frame - 120) / 100) % 2;
+            if(side == 0) { ObjMove_SetDestAtFrame(obj, sx - 50, 140, 100); }
+            else { ObjMove_SetDestAtFrame(obj, sx + 50, 140, 100); }
+        }
+        if(frame == 920) { ObjMove_SetDestAtFrame(obj, sx, -70, 120); }
+        if(frame > 920 && y < -40) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let n = DC(12);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 1.6 * gDNSpeed, i * 360.0 / n, gShotRed3, 0);
+                    }
+                    pendDelay = 30;
+                    fireTimer = DI(75);
+                }
+                else
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    let n = DC(4);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(x, y, 2.2 * gDNSpeed, aim - 20.0 + 40.0 * i / (n - 1), gShotRed3, 0);
+                    }
+                    fireTimer = DI(50);
+                }
+            }
+            if(mode == 0 && pendDelay >= 0)
+            {
+                pendDelay--;
+                if(pendDelay == 0)
+                {
+                    let n2 = DC(8);
+                    ascent(i in 0..n2)
+                    {
+                        CreateShotA1(x, y, 2.2 * gDNSpeed, i * 360.0 / n2, gShotWhite3, 0);
+                    }
+                    pendDelay = -1;
+                }
+            }
+            if(mode == 1)
+            {
+                goldTimer--;
+                if(goldTimer <= 0)
+                {
+                    CreateShotA1(x, y, 1.8 * gDNSpeed, GetAngleToPlayer(obj), gShotWhite8, 0);
+                    goldTimer = DI(150);
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        TDropItem("power", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}

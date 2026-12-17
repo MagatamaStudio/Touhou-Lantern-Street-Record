@@ -1,0 +1,11 @@
+#TouhouDanmakufu[Single]
+#ScriptVersion[3]
+#Title["玻符「永不闭店的橱窗」"]
+#Text["琉璃 - 终符"]
+#Image["../../enemies/ruri.png"]
+
+// 由 game/tools/gen_ruri_wrappers.py 生成，请勿手改本文件；改 RuriCommon.txt 或生成脚本。
+let gDifficulty = 2;
+let gPhase = 3;
+let gMidboss = false;
+#include "./RuriCommon.txt"

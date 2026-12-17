@@ -1,0 +1,408 @@
+// Extra 关「白天空街 / 电车」的公共实现（设计稿 6.7 / 5.5 / 3.2）。
+// 由 stages/StageExtra_<Char>.dnh 设置 gCharId 后 #include 本文件。
+// 45s 道中（无中 Boss）→ Boss 昼灯（非符 1 → 符卡 A → 符卡 B → 非符 2 → 终符）。
+// 敌机按 Extra 档缩放（数量 ×1.25 / 间隔 ×0.85 / 弹速 ×1.15 / HP ×1.15）；掉落全为点数。
+let gStageDir = GetCurrentScriptDirectory();
+#include "script/TSLSR/sound/SoundCommon.txt"
+#include "script/TSLSR/system/TSLA_Items.txt"
+let gStageTitle = "Extra　白天空街 / 电车";
+let gStageClue = "天亮以后，灯还亮着吗？";
+
+let gShotRed3 = 1;
+let gShotGold3 = 2;
+let gShotRed5 = 3;
+let gShotWhite8 = 4;
+let gShotRed4 = 5;
+let gShotCyan3 = 6;
+let gShotWhite3 = 7;
+
+let gDifficulty = 2;
+let gDNCount = 1.25;
+let gDNInterval = 0.85;
+let gDNSpeed = 1.15;
+let gDNHP = 1.15;
+
+@Initialize
+{
+    LoadEnemyShotData(gStageDir ~ "../shots/stage1_shotdata.txt");
+    TStage();
+}
+
+@MainLoop
+{
+    yield;
+}
+
+@Finalize
+{
+}
+
+function DC(let n) { return trunc(n * 1.25 + 0.999); }
+function DI(let n)
+{
+    let r = trunc(n * 0.85 + 0.999);
+    if(r < 10) { r = 10; }
+    return r;
+}
+function DHP(let n) { return trunc(n * 1.15 + 0.999); }
+
+function CreateStageText(let x, let y, let text, let fontSize)
+{
+    let obj = ObjText_Create();
+    ObjText_SetText(obj, text);
+    ObjText_SetFontSize(obj, fontSize);
+    ObjText_SetFontBold(obj, true);
+    ObjText_SetFontColorTop(obj, 255, 238, 196);
+    ObjText_SetFontColorBottom(obj, 214, 164, 74);
+    ObjText_SetFontBorderType(obj, BORDER_FULL);
+    ObjText_SetFontBorderColor(obj, 12, 14, 24);
+    ObjText_SetFontBorderWidth(obj, 2);
+    Obj_SetRenderPriorityI(obj, 30);
+    ObjRender_SetX(obj, x);
+    ObjRender_SetY(obj, y);
+    return obj;
+}
+
+task TStageCard(let text, let frames)
+{
+    let obj = CreateStageText(196, 212, text, 28);
+    loop(frames) { yield; }
+    Obj_Delete(obj);
+}
+
+function ShowDialogueLine(let speaker, let text)
+{
+    let objName = CreateStageText(54, 344, speaker, 16);
+    let objLine = CreateStageText(26, 374, text, 15);
+    let objHint = CreateStageText(430, 452, "Z: Next   X: Skip", 12);
+    let objPanel = MakePanel(14, 336, 626, 410, 120);
+    let portFile = CharePortraitFile(speaker);
+    let objPort = -1;
+    if(portFile != "")
+    {
+        objPort = ObjPrim_Create(OBJ_SPRITE_2D);
+        Obj_SetRenderPriorityI(objPort, 25);
+        ObjPrim_SetTexture(objPort, GetModuleDirectory() ~ "script/TSLSR/" ~ portFile);
+        ObjSprite2D_SetSourceRect(objPort, 0, 0, 512, 512);
+        ObjRender_SetBlendType(objPort, BLEND_ALPHA);
+        ObjRender_SetAlpha(objPort, 255);
+        let pX = 376;
+        if(portFile == "chare/reimu.png") { pX = 24; }
+        if(portFile == "chare/marisa.png") { pX = 24; }
+        if(portFile == "chare/aya.png") { pX = 24; }
+        ObjSprite2D_SetDestRect(objPort, pX, 84, pX + 240, 84 + 240);
+    }
+
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE) { yield; }
+    let skipped = false;
+    let t = 0;
+    let done = false;
+    while(!done)
+    {
+        if(GetVirtualKeyState(VK_OK) == KEY_PUSH) { PlaySeName("se_dialogue"); done = true; }
+        else if(GetVirtualKeyState(VK_CANCEL) == KEY_PUSH) { done = true; skipped = true; }
+        t++;
+        if(t >= 420) { done = true; }
+        yield;
+    }
+    while(GetVirtualKeyState(VK_OK) != KEY_FREE || GetVirtualKeyState(VK_CANCEL) != KEY_FREE) { yield; }
+    Obj_Delete(objName);
+    Obj_Delete(objLine);
+    Obj_Delete(objHint);
+    Obj_Delete(objPanel);
+    if(objPort != -1) { Obj_Delete(objPort); }
+    return skipped;
+}
+
+// 昼灯战前对话（设计稿 8.3.7）
+function PlayBossDialogueBefore()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("昼灯", "呀，晚上好……不对，现在是白天。你们迟到了哦？")) { return; }
+        if(ShowDialogueLine("灵梦", "街都关了，你怎么还在？")) { return; }
+        if(ShowDialogueLine("昼灯", "我是灯的反面嘛。长明负责亮，我负责灭。")) { return; }
+        if(ShowDialogueLine("灵梦", "那也一并灭了。")) { return; }
+        ShowDialogueLine("昼灯", "好凶。白天也有规矩——先陪我玩！");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("昼灯", "熄灭魔法？你想学吗？")) { return; }
+        if(ShowDialogueLine("魔理沙", "点不亮，灭不掉，那叫什么魔法？")) { return; }
+        if(ShowDialogueLine("昼灯", "最好玩的魔法哦？")) { return; }
+        ShowDialogueLine("魔理沙", "少废话，来试试！");
+    }
+    else
+    {
+        if(ShowDialogueLine("文", "『灯的背面』——彩蛋！能拍一张吗？")) { return; }
+        if(ShowDialogueLine("昼灯", "拍吧拍吧。反正白天和晚上的照片，看起来差不多。")) { return; }
+        if(ShowDialogueLine("昼灯", "不过，拍完可要陪我玩。")) { return; }
+        ShowDialogueLine("文", "先拍完再说！");
+    }
+}
+
+function PlayBossDialogueAfter()
+{
+    if(gCharId == 0)
+    {
+        if(ShowDialogueLine("昼灯", "天还亮着呢。下次，等天黑了再来找我吧。")) { return; }
+        ShowDialogueLine("灵梦", "没有下次了。");
+    }
+    else if(gCharId == 1)
+    {
+        if(ShowDialogueLine("昼灯", "没学会吧？白天可点不亮灯哦。")) { return; }
+        ShowDialogueLine("魔理沙", "没学会。但记住了。");
+    }
+    else
+    {
+        if(ShowDialogueLine("昼灯", "白天的头条，会有人看吗？")) { return; }
+        ShowDialogueLine("文", "会啊。彩蛋也是新闻！");
+    }
+}
+
+function CreateHirukariScene()
+{
+    let bdir = gStageDir ~ "../bosses/hirukari/";
+    let scene = ObjEnemyBossScene_Create();
+    ObjEnemyBossScene_Add(scene, 0, bdir ~ "TSLSR_Hirukari_NonSpell1.dnh");
+    ObjEnemyBossScene_Add(scene, 0, bdir ~ "TSLSR_Hirukari_SpellA.dnh");
+    ObjEnemyBossScene_Add(scene, 0, bdir ~ "TSLSR_Hirukari_SpellB.dnh");
+    ObjEnemyBossScene_Add(scene, 0, bdir ~ "TSLSR_Hirukari_NonSpell2.dnh");
+    ObjEnemyBossScene_Add(scene, 0, bdir ~ "TSLSR_Hirukari_Final.dnh");
+    ObjEnemyBossScene_LoadInThread(scene);
+    ObjEnemyBossScene_Regist(scene);
+    return scene;
+}
+
+task TStage
+{
+    PlayBgmNum(15);
+    PlaySeName("se_stage_start");
+    TEnvLoop("se_env_bird", 480);
+    let objBg = ObjPrim_Create(OBJ_SPRITE_2D);
+    Obj_SetRenderPriorityI(objBg, 0);
+    ObjPrim_SetTexture(objBg, GetCurrentScriptDirectory() ~ "stageextra_bg.png");
+    ObjSprite2D_SetSourceRect(objBg, 0, 0, 640, 480);
+    ObjSprite2D_SetDestRect(objBg, 0, 0, 640, 480);
+    TStageCard(gStageTitle, 140);
+    loop(60) { yield; }
+
+    TStageCard(gStageClue, 180);
+    TDanmaku();
+    loop(45 * 60) { yield; }
+    if(GetPlayerState() == STATE_END) { StopBgmNum(15); CloseStgScene(); return; }
+
+    DeleteShotAll(TYPE_ALL, TYPE_ITEM);
+    loop(30) { yield; }
+
+    PlayBossDialogueBefore();
+    StopBgmNum(15);
+    PlayBgmNum(16);
+
+    let scene = CreateHirukariScene();
+    while(!Obj_IsDeleted(scene) && GetPlayerState() != STATE_END) { yield; }
+    StopBgmNum(16);
+    if(GetPlayerState() != STATE_END) { PlayBossDialogueAfter(); }
+    loop(150) { yield; }
+
+    CloseStgScene();
+}
+
+// Extra 道中（45s）：0~10 白昼灯罩×8 上方，10~20 褪色纸×2（A），20~30 白昼灯罩×10 两侧，
+//                 30~38 褪色纸×2（B），38~45 白昼灯罩×12 + 褪色纸×1（A）。
+task TDanmaku
+{
+    ascent(i in 0..8)
+    {
+        TEnemyWhitelamp(80 + i * 68, -20, 0);
+        loop(80) { yield; }
+    }
+    TEnemyFadepaper(140, -30, 0);
+    TEnemyFadepaper(500, -30, 0);
+    loop(600) { yield; }
+    ascent(i in 0..10)
+    {
+        if(i % 2 == 0) { TEnemyWhitelamp(30, 70 + i * 34, 1); }
+        else { TEnemyWhitelamp(610, 70 + i * 34, 1); }
+        loop(60) { yield; }
+    }
+    TEnemyFadepaper(180, -30, 1);
+    TEnemyFadepaper(460, -30, 1);
+    loop(480) { yield; }
+    ascent(i in 0..12)
+    {
+        TEnemyWhitelamp(70 + i * 44, -20, 2);
+        loop(28) { yield; }
+    }
+    TEnemyFadepaper(320, -30, 0);
+    loop(180) { yield; }
+}
+
+// 白昼灯罩（小怪）：每 60f 6-way 环 朱红小玉（r3）。
+task TEnemyWhitelamp(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/whitelamp.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 32, 32);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(90));
+
+    if(mode == 0) { ObjMove_SetDestAtFrame(obj, sx, 440, 300); }
+    else if(mode == 1)
+    {
+        if(sx < 320) { ObjMove_SetDestAtFrame(obj, 630, sy + 30, 280); }
+        else { ObjMove_SetDestAtFrame(obj, 10, sy + 30, 280); }
+    }
+    else { ObjMove_SetDestAtFrame(obj, sx + (sx - 320) * 0.3, 430, 260); }
+
+    let frame = 0;
+    let fireTimer = 30;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 16);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 10);
+
+        if(frame > 50 && (x < -40 || x > 640 || y > 460 || y < -50)) { break; }
+        if(frame > 460) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                let n = DC(6);
+                ascent(i in 0..n)
+                {
+                    CreateShotA1(x, y, 1.4 * gDNSpeed, i * 360.0 / n, gShotRed3, 0);
+                }
+                fireTimer = DI(60);
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_s");
+        // Extra：掉落全为点数（小怪 1 个）
+        TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        AddScore(1000);
+    }
+    Obj_Delete(obj);
+}
+
+// 延迟追踪（褪色纸 B 用）：先直飞 delayF 帧，再转向 turn 度/帧，存活 lifeF 帧。
+task THomingShotDelay(let obj, let turn, let delayF, let lifeF)
+{
+    let t = 0;
+    loop
+    {
+        if(Obj_IsDeleted(obj)) { break; }
+        if(lifeF > 0 && t >= lifeF) { Obj_Delete(obj); break; }
+        if(t >= delayF)
+        {
+            let cur = ObjMove_GetAngle(obj);
+            let want = GetAngleToPlayer(obj);
+            let diff = want - cur;
+            while(diff > 180) { diff = diff - 360; }
+            while(diff < -180) { diff = diff + 360; }
+            if(diff > turn) { diff = turn; }
+            if(diff < -turn) { diff = -turn; }
+            ObjMove_SetAngle(obj, cur + diff);
+        }
+        t++;
+        yield;
+    }
+}
+
+// 褪色纸（中怪）：A = 2-way 白纸片 + 25f 后 8-way 朱红环；
+// B = 2 发 青慢速追踪（1.0，转向 2°/f，生命 300f）。
+task TEnemyFadepaper(let sx, let sy, let mode)
+{
+    let obj = ObjEnemy_Create(OBJ_ENEMY);
+    ObjEnemy_Regist(obj);
+    ObjPrim_SetTexture(obj, gStageDir ~ "../enemies/fadepaper.png");
+    ObjSprite2D_SetSourceRect(obj, 0, 0, 48, 48);
+    ObjSprite2D_SetDestCenter(obj);
+    ObjMove_SetPosition(obj, sx, sy);
+    ObjEnemy_SetLife(obj, DHP(240));
+    ObjMove_SetDestAtFrame(obj, sx, 150, 150);
+
+    let frame = 0;
+    let fireTimer = 40;
+    let pendTimer = -1;
+    let pendX = 0;
+    let pendY = 0;
+    while(!Obj_IsDeleted(obj) && ObjEnemy_GetInfo(obj, INFO_LIFE) > 0)
+    {
+        let x = ObjMove_GetX(obj);
+        let y = ObjMove_GetY(obj);
+        ObjEnemy_SetIntersectionCircleToShot(obj, x, y, 22);
+        ObjEnemy_SetIntersectionCircleToPlayer(obj, x, y, 12);
+
+        if(frame == 700) { ObjMove_SetDestAtFrame(obj, sx, -70, 150); }
+        if(frame > 700 && y < -40) { break; }
+
+        if(x > 24 && x < 616 && y > 24 && y < 440)
+        {
+            if(fireTimer <= 0)
+            {
+                PlaySeName("se_enemy_shot");
+                if(mode == 0)
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    CreateShotA1(x, y, 2.0 * gDNSpeed, aim - 10.0, gShotWhite3, 0);
+                    CreateShotA1(x, y, 2.0 * gDNSpeed, aim + 10.0, gShotWhite3, 0);
+                    pendTimer = 25;
+                    pendX = x;
+                    pendY = y;
+                    fireTimer = DI(60);
+                }
+                else
+                {
+                    let aim = GetAngleToPlayer(obj);
+                    ascent(i in 0..2)
+                    {
+                        let o = CreateShotA1(x, y, 1.0 * gDNSpeed, aim - 15.0 + 30.0 * i, gShotCyan3, 0);
+                        THomingShotDelay(o, 2.0, 0, 300);
+                    }
+                    fireTimer = DI(80);
+                }
+            }
+            if(pendTimer >= 0)
+            {
+                pendTimer--;
+                if(pendTimer == 0)
+                {
+                    let n = DC(8);
+                    ascent(i in 0..n)
+                    {
+                        CreateShotA1(pendX, pendY, 1.6 * gDNSpeed, i * 360.0 / n, gShotRed3, 0);
+                    }
+                    pendTimer = -1;
+                }
+            }
+        }
+        fireTimer--;
+        frame++;
+        yield;
+    }
+
+    if(ObjEnemy_GetInfo(obj, INFO_LIFE) <= 0 && !Obj_IsDeleted(obj))
+    {
+        PlaySeName("se_break_m");
+        // Extra：中怪 3 个点数道具
+        ascent(i in 0..3)
+        {
+            TDropItem("point", ObjMove_GetX(obj), ObjMove_GetY(obj), 10);
+        }
+        AddScore(2000);
+    }
+    Obj_Delete(obj);
+}
